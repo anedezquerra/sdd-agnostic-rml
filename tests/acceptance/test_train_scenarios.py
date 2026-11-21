@@ -2,15 +2,7 @@
 
 Scenarios that also need eda, evaluate, predict or HITL overrides are bound when those land.
 
-Not bound pending a specification fix:
-* feature-engineering "Stateless operations follow their definitions" (product/difference/ratio examples) and
-  "Invalid derived values are counted": their derived features use near_event_pressure (near_target) without
-  allow_near_target_in_training, so validate correctly fails with E-LEAK-001 (FR-FE-03).
-* partitioning "Too few rows for the requested folds fails clearly": 8 rows leave 6 Train+Val rows, enough for
-  5 non-empty folds, so FR-MOD-01's E-PRT-001 rule (empty partition or fold) does not apply.
-
-Each
-train run on the reference configuration fits five models on five folds, so this module is slow.
+Each train run on the reference configuration fits five models on five folds, so this module is slow.
 """
 
 from __future__ import annotations
@@ -52,6 +44,8 @@ TRAIN_SCENARIOS: dict[str, list[str]] = {
     ],
     "feature-engineering.feature": [
         "The reference derived features are computed and used",
+        "Stateless operations follow their definitions",
+        "Invalid derived values are counted",
         "Stateful operations learn from training rows only",
         "Under CV, stateful features are refitted inside every fold",
         "Plugins see training rows in fit and never the target in transform",
@@ -61,6 +55,7 @@ TRAIN_SCENARIOS: dict[str, list[str]] = {
     ],
     "partitioning.feature": [
         "Partitions are disjoint and complete for every split strategy",
+        "Too few rows for the requested folds fails clearly",
         "Group split keeps every group in a single partition",
         "Temporal split never trains on the future",
         "Stratified binned split preserves the target distribution",

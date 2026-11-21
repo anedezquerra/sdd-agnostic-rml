@@ -68,6 +68,7 @@ Run aliases such as `"R1"` name runs created earlier in the same scenario or its
 | `the synthetic regression dataset with {int} rows and {int} groups in {string}` | |
 | `the synthetic regression dataset saved as {string}` | File format `csv`, `parquet` or `xlsx`. |
 | `the column {string} contains the raw value {value} in {int} (row\|rows)` | Writes raw values into the input file, adding the column if absent; `"inf"` writes alternating `inf`/`-inf`. |
+| `the column {string} contains the raw value {value} in {int} Train+Val rows` | As above, in rows that the validate stage assigns to Train+Val. |
 | `the column {string} is missing in {int} (row\|rows)` | |
 | `the column {string} is missing in {number} of rows` | |
 | `the column {string} (has\|has no) missing values in the training rows` | |

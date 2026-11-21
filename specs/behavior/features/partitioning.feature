@@ -86,7 +86,7 @@ Feature: Isolated, leakage-safe partitioning
   @FR-MOD-01
   Scenario: Too few rows for the requested folds fails clearly
     Given the synthetic regression dataset with 8 rows
-    And the CV method is "kfold" with 5 splits
+    And the CV method is "kfold" with 10 splits
     When the pipeline runs with stage "train"
     Then the pipeline fails with error "E-PRT-001"
 

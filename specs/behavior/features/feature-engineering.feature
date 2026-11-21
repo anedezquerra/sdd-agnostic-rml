@@ -19,6 +19,7 @@ Feature: Feature engineering with derived features and plugins
   @FR-FE-01 @FR-FE-02
   Scenario Outline: Stateless operations follow their definitions
     Given a derived feature "f" with operation "<operation>" on inputs <inputs>
+    And the configuration key "feature_engineering.derived_features[f].allow_near_target_in_training" is set to true
     And a row where <values>
     When the pipeline runs with stage "train"
     Then the value of "f" for that row before imputation is <result>
@@ -34,7 +35,8 @@ Feature: Feature engineering with derived features and plugins
   @FR-FE-02
   Scenario: Invalid derived values are counted
     Given a derived feature "f" with operation "ratio" on inputs ["sensor_temp_c", "near_event_pressure"]
-    And the column "near_event_pressure" contains the raw value 0 in 4 rows
+    And the configuration key "feature_engineering.derived_features[f].allow_near_target_in_training" is set to true
+    And the column "near_event_pressure" contains the raw value 0 in 4 Train+Val rows
     When the pipeline runs with stage "train"
     Then the run records warning "W-FE-001" with count 4 for "f"
 

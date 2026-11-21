@@ -478,6 +478,24 @@ def _raw_value(project: Project, col: str, value: str, n: str) -> None:
     project.data().loc[rows, s(col)] = "" if raw is None else raw
 
 
+@step(cat("the column {col:string} contains the raw value {value:value} in {n:int} Train+Val rows"))
+def _raw_value_train_val(project: Project, col: str, value: str, n: str) -> None:
+    """Partitions depend only on the target, so a validate run of a twin shows which rows are Train+Val."""
+    twin = Project(project.tmp / "twin")
+    twin.cfg, twin.frame = copy.deepcopy(project.cfg), project.data().copy()
+    shutil.copytree(project.root / "plugins", twin.root / "plugins")
+    assert twin.run(["--config", str(twin.config_path()), "--stage", "validate"]) == 0
+    temp = twin.root / twin.cfg["paths"]["temp_parquet_dir"]
+    (test_path,) = temp.glob("*-test.parquet")
+    held = set(pd.read_parquet(test_path)["record_id"])
+    project.ensure_column(s(col))
+    frame = project.data()
+    candidates = frame.index[~frame["record_id"].isin(held)]
+    rows = list(np.random.default_rng(zlib.crc32(s(col).encode())).choice(candidates, int(n), replace=False))
+    frame[s(col)] = frame[s(col)].astype(object)
+    frame.loc[rows, s(col)] = lit(value)
+
+
 @step(cat("the column {col:string} is missing in {n:int} (row|rows)"))
 def _missing_rows(project: Project, col: str, n: str) -> None:
     rows = project.pick_rows(s(col), int(n))

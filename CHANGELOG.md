@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Versioning and compatibility policy (ADR-008; FR-VER-01…03; `W-CFG-002`, `E-PRD-006`, `E-RUN-007`).
   - Error catalogue grows to 99 codes.
 
+- Fixed three train-stage scenarios that contradicted the specification: "Stateless operations follow their definitions" and "Invalid derived values are counted" now give their `near_target`-derived feature its own `allow_near_target_in_training` opt-in (FR-FE-03); the latter writes its zeros into Train+Val rows through a new catalogue step, and FR-FE-02 now says `W-FE-001` counts the rows each stage computes (Train+Val in `train`). "Too few rows for the requested folds fails clearly" asks for 10 folds, which 8 rows cannot fill (E-PRT-001).
 - Step catalogue (`specs/behavior/features/steps.md`): every concrete step matches exactly one of 391 typed patterns; feature files rewritten to it, and setup-order defects fixed along the way (runs created before configuration or data changes in `evaluation.feature` and `prediction.feature`; HITL path set after run creation; leakage scenario using a `string` feature that the type rules forbid; a fixture value that also violated the schema).
 - Requirement tags moved from features to scenarios; every requirement is tagged on at least one scenario and every error code is positively asserted (new `W-PRT-001` scenario).
 - Invalid-fixture catalogue: 30 configurations under `tests/fixtures/invalid/config/`, one per configuration-only error code, each failing for exactly its code.
@@ -72,7 +73,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Added the reference configuration and HITL overrides fixtures; made `bad_leakage_config.yaml` a complete configuration whose only defect is the leakage rule.
 - Added the reference custom-metric plugin fixture and the specification contract tests.
 - Added the reference feature-plugin fixture (`GroupDeviation`).
-- Bound 51 train-stage scenarios in `tests/acceptance/test_train_scenarios.py`. The harness now records training results, file reads and feature-plugin calls during runs, and picks edited rows deterministically. Three scenarios are left unbound pending specification fixes (see that module's docstring). Added unit tests for the metric worked example, the rubric examples, derived operations and outlier bounds.
+- Bound 54 train-stage scenarios in `tests/acceptance/test_train_scenarios.py`. The harness now records training results, file reads and feature-plugin calls during runs, and picks edited rows deterministically. Added unit tests for the metric worked example, the rubric examples, derived operations and outlier bounds.
 - Bound 6 more scenarios (9 cases) for run continuation and tampered partitions, with run-alias step definitions. Added `tests/integration/test_run_continuation.py` for the resolution guards whose scenarios also need `train` to succeed.
 - Added the synthetic-data generator, pytest-bdd step definitions (153 validate-stage acceptance cases passing), an integration test of a real validate run and generator unit tests.
 - Running the scenarios exposed and fixed two specification bugs: a stale contract version in `config-validation.feature` and an `E-CFG-014` scenario that left derived features in place.
