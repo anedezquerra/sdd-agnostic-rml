@@ -3,6 +3,8 @@
 PYTHON ?= python
 # pytest exits with 5 when a folder has no tests yet; treat that as success until the suite exists.
 PYTEST_ALLOW_EMPTY = || [ $$? -eq 5 ]
+# Parallel pytest workers for the acceptance suite (pytest-xdist); each train scenario is a full train run.
+PYTEST_WORKERS ?= auto
 
 help: ## Show available Spec-Driven Development commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -33,8 +35,8 @@ test-integration: ## Run adapter and infrastructure integration tests (tests/int
 test-contract: ## Verify specs, schemas and fixtures agree (tests/contract)
 	$(PYTHON) -m pytest tests/contract -q
 
-test-acceptance: ## Execute Gherkin BDD scenarios from specs/behavior (tests/acceptance)
-	$(PYTHON) -m pytest tests/acceptance -q $(PYTEST_ALLOW_EMPTY)
+test-acceptance: ## Execute Gherkin BDD scenarios from specs/behavior (tests/acceptance); PYTEST_WORKERS=auto
+	$(PYTHON) -m pytest tests/acceptance -q -n $(PYTEST_WORKERS) $(PYTEST_ALLOW_EMPTY)
 
 test-all: test-unit test-integration test-contract test-acceptance ## Execute all verification suites
 

@@ -44,6 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - FR-HITL-01 and ADR-006 state that the overrides path is fixed at run creation; `E-CFG-002` and `E-ING-001` now reference SEC-06 and SEC-09.
 
 ### Tooling
+- `make test-acceptance` runs the scenarios in parallel (pytest-xdist, `PYTEST_WORKERS=auto`), and `tests/conftest.py` limits native thread pools to one thread per process (single-threaded train runs on the small test datasets are faster: 300 s against 385 s). The acceptance suite takes about 2 h 15 min instead of about 6.5 h; tuning is 80% of each train run.
 - `make spec-lint` replaces the partial reference checks with the data-free rule oracle (`tools/validators/config_semantics.py`) and adds step-catalogue, invalid-fixture, scenario-level traceability and code-assertion checks (15 checks); `make fixtures` regenerates the invalid fixtures.
 - `make spec-lint` gains a derived-feature check (14 checks); contract tests now total 69, including the reference plugins run against their contracts.
 - `make spec-diff` runs `tools/validators/spec_diff.py`, which fails on schema changes without the required version bump; CI runs it against the pull request's base branch.
