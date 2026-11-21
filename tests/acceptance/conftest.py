@@ -98,6 +98,7 @@ class Project:
         self.outside = tmp / "outside"
         self.outside.mkdir()
         self.compare_csv = False
+        self.runs: dict[str, str] = {}  # run alias ("R1") -> run_id
 
     # configuration --------------------------------------------------------
     def use_config(self, rel: str) -> None:
@@ -222,6 +223,27 @@ class Project:
 
     def snapshot(self) -> pd.DataFrame:
         return self.artifact("validated-data")
+
+    # runs ------------------------------------------------------------------
+    def manifest_file(self, alias: str) -> Path:
+        d = self.root / self.cfg["paths"].get("manifests_dir", "artifacts/manifests/")
+        return d / f"{self.runs[alias]}-run-manifest.json"
+
+    def manifest_of(self, alias: str) -> dict[str, Any]:
+        return json.loads(self.manifest_file(alias).read_text(encoding="utf-8"))
+
+    def edit_manifest(self, alias: str, edit: Any) -> None:
+        manifest = self.manifest_of(alias)
+        edit(manifest)
+        self.manifest_file(alias).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+    def new_run(self, alias: str, stage: str) -> None:
+        """Run a new run to completion and bind its run_id to the alias."""
+        before = {m["run_id"] for m in self.manifests()}
+        code = self.run(["--config", str(self.config_path()), "--stage", stage])
+        assert code == 0, (code, _codes(self.latest_events()))
+        (run_id,) = {m["run_id"] for m in self.manifests()} - before
+        self.runs[alias] = run_id
 
 
 @pytest.fixture
@@ -541,7 +563,67 @@ def _shared_key(project: Project, col: str, value: str) -> None:
     frame.loc[[0, 1], s(col)] = s(value)
 
 
+# ================================================================ setup: runs
+@step(cat("the pipeline ran with stage {stage:string} and created run {alias:string}"))
+def _ran(project: Project, stage: str, alias: str) -> None:
+    project.new_run(s(alias), s(stage))
+
+
+@step(cat("run {alias:string} has only stage {stage:string} completed"))
+@step(cat("run {alias:string} has stage {stage:string} completed"))
+def _stage_completed(project: Project, alias: str, stage: str) -> None:
+    assert s(stage) == "validate", "only validate can be completed by this engine version"
+    project.new_run(s(alias), "validate")
+
+
+@step(cat("run {alias:string} has stage {stage:string} failed"))
+def _stage_failed(project: Project, alias: str, stage: str) -> None:
+    assert s(stage) == "validate", "only validate failures are simulated by this engine version"
+    project.new_run(s(alias), "validate")
+
+    def fail(manifest: dict[str, Any]) -> None:
+        manifest["stages"]["validate"].update(status="failed", errors=["E-ING-002"])
+
+    project.edit_manifest(s(alias), fail)
+
+
+@step(cat("no run {alias:string} exists"))
+def _no_run(project: Project, alias: str) -> None:
+    project.runs[s(alias)] = "2000-01-01-000000"
+
+
+@step(cat("two completed runs {first:string} and {second:string} exist"))
+def _two_runs(project: Project, first: str, second: str) -> None:
+    for alias in (first, second):
+        project.new_run(s(alias), "validate")
+
+
+@step(cat("another live process holds the lock of {alias:string}"))
+def _live_lock(project: Project, alias: str) -> None:
+    owner = {"host": socket.gethostname(), "pid": os.getppid(), "started_at": datetime.now(UTC).isoformat()}
+    project.lock_owner = owner
+    project.manifest_file(s(alias)).with_name(f"{project.runs[s(alias)]}.lock").write_text(json.dumps(owner))
+
+
+@step(cat("the manifest of {alias:string} has schema_version {found:string} and the engine reads manifest version {reads:string}"))
+def _manifest_version(project: Project, alias: str, found: str, reads: str) -> None:
+    assert run_store.MANIFEST_SCHEMA_VERSION.split(".")[0] == s(reads).split(".")[0], run_store.MANIFEST_SCHEMA_VERSION
+    project.edit_manifest(s(alias), lambda manifest: manifest.update(schema_version=s(found)))
+
+
+@step(cat("the train partition of {alias:string} was modified"))
+def _tamper_train(project: Project, alias: str) -> None:
+    entry = next(a for a in project.manifest_of(s(alias))["stages"]["validate"]["artifacts"] if a["kind"] == "train_split")
+    path = Path(entry["path"])
+    pd.read_parquet(path).iloc[1:].to_parquet(path, index=False)
+
+
 # ================================================================ actions
+@step(cat("the pipeline runs with stage {stage:string} and run id {alias:string}"))
+def _continue_run(project: Project, stage: str, alias: str) -> None:
+    project.run(["--config", str(project.config_path()), "--stage", s(stage), "--run-id", project.runs[s(alias)]])
+
+
 @step(cat("the pipeline runs with stage {stage:string}"))
 def _run_stage(project: Project, stage: str) -> None:
     project.run(["--config", str(project.config_path()), "--stage", s(stage)])
@@ -662,6 +744,13 @@ def _names_var_option(project: Project) -> None:
 @step(cat("the error message reports the actual sum {total:number}"))
 def _actual_sum(project: Project, total: str) -> None:
     assert any(total in m for m in _messages(project, "ERROR")), _messages(project, "ERROR")
+
+
+@step(cat("the error message names the lock owner"))
+def _names_lock_owner(project: Project) -> None:
+    owner = project.lock_owner
+    assert any(owner["host"] in m and str(owner["pid"]) in m for m in _messages(project, "ERROR")), \
+        _messages(project, "ERROR")
 
 
 @step(cat("the error message lists the supported estimators"))

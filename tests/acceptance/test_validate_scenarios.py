@@ -86,6 +86,7 @@ VALIDATE_SCENARIOS: dict[str, list[str]] = {
         "Stratification falls back to random when bins cannot be formed",
         "Declared but unused groups are flagged",
         "Group k-fold after a random split is allowed with a warning",
+        "Tampered partitions are detected before use",
     ],
     "cli-execution.feature": [
         "--stage overrides execution_mode with a warning",
@@ -112,6 +113,11 @@ VALIDATE_SCENARIOS: dict[str, list[str]] = {
     "run-lifecycle.feature": [
         "Run IDs use UTC",
         "Simultaneous runs get distinct run IDs",
+        # Run continuation (--run-id): scenarios decided while resolving the run, before a later stage does work.
+        "Continuation requires an existing run and its prerequisite",
+        "Downstream stages never guess the latest run",
+        "A run cannot be driven by two invocations at once",
+        "Runs created by an incompatible engine cannot be continued",
     ],
     "artifact-output.feature": [
         "The daily log is JSON Lines with the required fields",

@@ -1,7 +1,8 @@
 """Command-line adapter: argument handling, run lifecycle and exit codes (spec §2.1–2.5).
 
-This engine version implements the validate stage. Modes that need later stages run validate
-first and then stop with E-INT-001 naming the stage that is not implemented yet.
+This engine version implements the validate stage and run continuation (``--run-id``, FR-RUN-03).
+Later stages are entered (manifest entry, upstream hash checks) and then stop with E-INT-001
+naming the stage that is not implemented yet.
 """
 
 from __future__ import annotations
@@ -10,6 +11,8 @@ import argparse
 import logging
 import sys
 import traceback
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -17,7 +20,7 @@ from typing import Any
 import pandas as pd
 
 from ml_cycle.adapters.outbound.files import atomic_write_parquet, read_dataset, sha256_file
-from ml_cycle.adapters.outbound.run_store import RunStore, new_manifest
+from ml_cycle.adapters.outbound.run_store import RunStore, check_manifest_version, new_manifest, verified_artifacts
 from ml_cycle.core.use_cases.validate import run_validate
 from ml_cycle.shared.config.loader import LoadedConfig, load_config
 from ml_cycle.shared.errors import EXIT_OK, Finding, Notices, PipelineError, exit_code_for
@@ -26,7 +29,8 @@ from ml_cycle.shared.telemetry import DailyLog, console
 STAGES = ("validate", "eda", "train", "evaluate", "predict", "all")
 STAGE_SEQUENCE = {"validate": ["validate"], "eda": ["validate", "eda"], "train": ["validate", "train"],
                   "all": ["validate", "eda", "train", "evaluate"], "predict": ["predict"]}
-IMPLEMENTED = {"validate"}
+PREREQUISITE = {"eda": "validate", "train": "validate", "evaluate": "train"}  # stages a --run-id may continue
+CLI_NOTICES = ("W-CLI-001",)  # notices of the invocation itself, as opposed to configuration validation
 TRUSTED_BUNDLES = "Model bundles are executable code: only load bundles from trusted storage."
 
 
@@ -110,71 +114,158 @@ def main(argv: list[str] | None = None) -> int:
         loaded.notices.add("W-CLI-001", f"--stage {args.stage} overrides execution_mode {loaded.cfg['project']['execution_mode']}",
                            stage=args.stage, execution_mode=loaded.cfg["project"]["execution_mode"])
     if args.run_id:
-        log.finding(Finding("E-INT-001", f"continuing runs (mode {mode}) is not implemented in this engine version"))
-        return exit_code_for("E-INT-001")
+        return _run_continue(loaded, mode, args.run_id, log)
     return _run_new(loaded, mode, log)
 
 
 def _run_new(loaded: LoadedConfig, mode: str, log: DailyLog) -> int:
-    cfg, paths = loaded.cfg, loaded.paths
-    store = RunStore(paths["manifests_dir"])
+    cfg = loaded.cfg
+    store = RunStore(loaded.paths["manifests_dir"])
     try:
         run_id = store.create_run(new_manifest(
             project_name=cfg["project"]["name"], config_sha256=loaded.sha256, resolved_config=cfg,
             custom_metrics_sha256=loaded.module_hashes.get("custom_metrics_module"),
             feature_plugins_sha256=loaded.module_hashes.get("plugins_module")))
+        manifest = store.load(run_id)
+        lock = store.acquire_lock(run_id, loaded.notices)
     except PipelineError as exc:
         for finding in exc.findings:
             log.finding(finding)
         return exit_code_for(exc.code)
-    manifest = store.load(run_id)
+    return _execute(loaded, store, manifest, STAGE_SEQUENCE[mode], loaded.notices, log, lock)
+
+
+def _run_continue(loaded: LoadedConfig, stage: str, run_id: str, log: DailyLog) -> int:
+    """Resolve an existing run and execute one more stage in it (FR-RUN-03, FR-RUN-04, FR-VER-03).
+
+    Resolution failures write nothing to the run: its manifest and artifacts stay as they were.
+    Configuration notices were recorded by the run's validate stage, so only the invocation's own
+    notices (W-CLI-001, W-RUN-001) are carried into the continued stage.
+    """
+    store = RunStore(loaded.paths["manifests_dir"])
+    notices = Notices()
+    notices.items += [f for f in loaded.notices.items if f.code in CLI_NOTICES]
     lock = None
-    stage = "validate"
-    entry: dict[str, Any] = {}
     try:
-        lock = store.acquire_lock(run_id, loaded.notices)
-        for stage in STAGE_SEQUENCE[mode]:
-            if stage == "train" and mode == "train":
+        check_manifest_version(store.load(run_id))
+        lock = store.acquire_lock(run_id, notices)
+        manifest = store.load(run_id)  # re-read under the lock: another invocation may have just finished
+        check_manifest_version(manifest)
+        _check_continuation(manifest, stage, loaded.sha256)
+    except PipelineError as exc:
+        RunStore.release_lock(lock)
+        known = run_id if lock is not None else None
+        for finding in notices.items + exc.findings:
+            log.finding(finding, run_id=known, stage=stage)
+        return exit_code_for(exc.code)
+    return _execute(loaded, store, manifest, [stage], notices, log, lock)
+
+
+def _check_continuation(manifest: dict[str, Any], stage: str, config_sha256: str) -> None:
+    """Guards of RESOLVE_RUN for a continued run (specs/behavior/state-machines/pipeline-lifecycle.md)."""
+    run_id, stages = manifest["run_id"], manifest.get("stages", {})
+    if manifest.get("kind") != "training":
+        raise PipelineError.of("E-RUN-002", f"run {run_id} is an {manifest.get('kind')} run and cannot be continued")
+    if manifest.get("config_sha256") != config_sha256:
+        raise PipelineError.of(
+            "E-RUN-003", f"the configuration differs from the one run {run_id} was created with; "
+            "start a new run, or express training-time changes as HITL overrides",
+            expected_sha256=manifest.get("config_sha256"), actual_sha256=config_sha256)
+    status = stages.get(stage, {}).get("status")
+    if status in ("completed", "skipped"):
+        raise PipelineError.of("E-RUN-001", f"stage {stage} of run {run_id} is already {status}; "
+                               "completed stages are immutable, start a new run instead", status=status)
+    prerequisite = PREREQUISITE[stage]
+    if (found := stages.get(prerequisite, {}).get("status")) != "completed":
+        raise PipelineError.of("E-RUN-002", f"stage {stage} needs stage {prerequisite} of run {run_id} completed "
+                               f"(it is {found or 'not started'})", prerequisite=prerequisite, status=found)
+
+
+@dataclass
+class _StageContext:
+    stage: str
+    loaded: LoadedConfig
+    manifest: dict[str, Any]
+    entry: dict[str, Any]
+    notices: Notices
+    log: DailyLog
+
+    @property
+    def run_id(self) -> str:
+        return str(self.manifest["run_id"])
+
+
+def _execute(loaded: LoadedConfig, store: RunStore, manifest: dict[str, Any], stages: list[str],
+             first_notices: Notices, log: DailyLog, lock: Path) -> int:
+    """Run stages in order, keeping the manifest current; always leaves no stage running and the lock released."""
+    stage, notices = stages[0], first_notices
+    try:
+        for index, stage in enumerate(stages):
+            notices = first_notices if index == 0 else Notices()
+            if stage == "train" and "eda" not in manifest["stages"]:
                 manifest["stages"]["eda"] = {"status": "skipped"}
-            if stage not in IMPLEMENTED:
-                raise NotImplementedError(f"stage {stage} is not implemented in this engine version")
-            entry = {"status": "running", "started_at": _now(), "artifacts": [], "errors": [], "warnings": []}
+            # A retried failed stage starts from a fresh entry; its files are rewritten under the same names.
+            entry: dict[str, Any] = {"status": "running", "started_at": _now(), "artifacts": [], "errors": [],
+                                     "warnings": []}
             manifest["stages"][stage] = entry
             store.save(manifest)
-            notices = loaded.notices if stage == "validate" else Notices()
-            _run_validate_stage(loaded, run_id, manifest, entry, notices, log)
+            STAGE_RUNNERS[stage](_StageContext(stage, loaded, manifest, entry, notices, log))
             entry.update(status="completed", finished_at=_now(), warnings=notices.codes())
             for finding in notices.items:
-                log.finding(finding, run_id=run_id, stage=stage)
+                log.finding(finding, run_id=manifest["run_id"], stage=stage)
             store.save(manifest)
-            log.event("INFO", f"stage {stage} completed", run_id=run_id, stage=stage)
+            log.event("INFO", f"stage {stage} completed", run_id=manifest["run_id"], stage=stage)
         return EXIT_OK
     except PipelineError as exc:
-        return _fail(store, manifest, stage, entry, loaded.notices, exc.findings, log)
+        return _fail(store, manifest, stage, notices, exc.findings, log)
     except KeyboardInterrupt:
-        return _fail(store, manifest, stage, entry, loaded.notices,
-                     [Finding("E-RUN-005", f"interrupted during stage {stage}")], log)
+        return _fail(store, manifest, stage, notices, [Finding("E-RUN-005", f"interrupted during stage {stage}")], log)
     except Exception as exc:  # noqa: BLE001 - anything else is an internal error (FR-RUN-05)
         finding = Finding("E-INT-001", f"{exc.__class__.__name__}: {exc}", {"traceback": traceback.format_exc()})
-        return _fail(store, manifest, stage, entry, loaded.notices, [finding], log)
+        return _fail(store, manifest, stage, notices, [finding], log)
     finally:
         RunStore.release_lock(lock)
 
 
-def _run_validate_stage(loaded: LoadedConfig, run_id: str, manifest: dict[str, Any], entry: dict[str, Any],
-                        notices: Notices, log: DailyLog) -> None:
-    input_path = loaded.paths["input_data"]
+def _stage_validate(ctx: _StageContext) -> None:
+    input_path = ctx.loaded.paths["input_data"]
     if input_path.is_file():
-        manifest["dataset_sha256"] = sha256_file(input_path)
-    raw = read_dataset(input_path, loaded.cfg["ingestion"])
-    summary = run_validate(raw, loaded.cfg, notices, _Writer(loaded.paths["temp_parquet_dir"], run_id, entry))
-    log.event("INFO", "ingestion summary", run_id=run_id, stage="validate",
-              context={"rows_in": summary.rows_in, "rows_out": summary.rows_out,
-                       "missing": summary.missing, "out_of_range": summary.out_of_range})
+        ctx.manifest["dataset_sha256"] = sha256_file(input_path)
+    raw = read_dataset(input_path, ctx.loaded.cfg["ingestion"])
+    summary = run_validate(raw, ctx.loaded.cfg, ctx.notices,
+                           _Writer(ctx.loaded.paths["temp_parquet_dir"], ctx.run_id, ctx.entry))
+    ctx.log.event("INFO", "ingestion summary", run_id=ctx.run_id, stage="validate",
+                  context={"rows_in": summary.rows_in, "rows_out": summary.rows_out,
+                           "missing": summary.missing, "out_of_range": summary.out_of_range})
 
 
-def _fail(store: RunStore, manifest: dict[str, Any], stage: str, entry: dict[str, Any], notices: Notices,
-          findings: list[Finding], log: DailyLog) -> int:
+def stage_inputs(stage: str, manifest: dict[str, Any]) -> list[dict[str, Any]]:
+    """Verify and return the upstream artifacts a stage reads on entry (state machine, FR-RUN-02).
+
+    The Test partition is read only by evaluate, or by eda when ``analytic_eda.include_test_rows`` is set.
+    """
+    if stage in ("eda", "train"):
+        include_test = stage == "eda" and manifest["resolved_config"].get("analytic_eda", {}).get("include_test_rows")
+        return verified_artifacts(manifest, "validate", ["train_split"] + (["test_split"] if include_test else []),
+                                  optional=["val_split"])
+    if stage == "evaluate":
+        return verified_artifacts(manifest, "validate", ["test_split"]) + verified_artifacts(manifest, "train", None)
+    return []
+
+
+def _stage_not_implemented(ctx: _StageContext) -> None:
+    stage_inputs(ctx.stage, ctx.manifest)
+    raise NotImplementedError(f"stage {ctx.stage} is not implemented in this engine version")
+
+
+STAGE_RUNNERS: dict[str, Callable[[_StageContext], None]] = {
+    "validate": _stage_validate, "eda": _stage_not_implemented, "train": _stage_not_implemented,
+    "evaluate": _stage_not_implemented, "predict": _stage_not_implemented,
+}
+
+
+def _fail(store: RunStore, manifest: dict[str, Any], stage: str, notices: Notices, findings: list[Finding],
+          log: DailyLog) -> int:
     run_id = manifest["run_id"]
     for finding in notices.items:
         log.finding(finding, run_id=run_id, stage=stage)
