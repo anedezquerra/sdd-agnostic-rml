@@ -1,0 +1,16 @@
+# Reference HITL overrides (spec §2.4). Validates against
+# specs/data/schemas/hitl_overrides.schema.json.
+variables:
+  - name: "sensor_temp_c"
+    imputation: "knn"
+  - name: "region_code"
+    exclude_from_training: true
+analytic_eda:
+  outlier_detection:
+    training_action: "winsorize"
+modeling:
+  candidates:
+    - name: "xgboost_reg"
+      enabled: false
+hyperparameter_tuning:
+  enabled: false

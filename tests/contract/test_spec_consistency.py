@@ -1,0 +1,131 @@
+"""Contract tests for the specification set.
+
+These run before any implementation exists: they guarantee that schemas, fixtures,
+decision tables, feature files and the main specification agree with each other.
+"""
+
+from __future__ import annotations
+
+import copy
+import importlib.util
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+from jsonschema import Draft202012Validator
+
+ROOT = Path(__file__).resolve().parents[2]
+_spec = importlib.util.spec_from_file_location("validate_specs", ROOT / "tools/validators/validate_specs.py")
+assert _spec and _spec.loader
+validate_specs = importlib.util.module_from_spec(_spec)
+sys.modules["validate_specs"] = validate_specs
+_spec.loader.exec_module(validate_specs)
+
+
+@pytest.mark.parametrize("name", list(validate_specs.CHECKS))
+def test_spec_check(name: str) -> None:
+    problems = validate_specs.CHECKS[name](ROOT)
+    assert not problems, "\n".join(problems)
+
+
+def _schema(name: str) -> Draft202012Validator:
+    return Draft202012Validator(json.loads((ROOT / validate_specs.SCHEMAS[name]).read_text(encoding="utf-8")))
+
+
+def _reference() -> dict[str, Any]:
+    return validate_specs.load_yaml(ROOT / validate_specs.REFERENCE_CONFIG)
+
+
+def _var(cfg: dict[str, Any], name: str) -> dict[str, Any]:
+    return next(v for v in cfg["variables"] if v["name"] == name)
+
+
+MUTATIONS = {
+    "negative dpi": lambda c: c["visual_eda"]["layout"].__setitem__("dpi", -300),
+    "test_size above 1": lambda c: c["partitioning"].__setitem__("test_size", 1.5),
+    "unknown split": lambda c: c["partitioning"].__setitem__("split_strategy", "shuffle"),
+    "unknown variable type": lambda c: _var(c, "sensor_temp_c").__setitem__("type", "float"),
+    "string seed": lambda c: c["project"].__setitem__("random_state", "forty-two"),
+    "negative weight": lambda c: c["analytic_eda"]["outlier_detection"]["methods"]["modified_z_score"].__setitem__("weight", -0.1),
+    "path traversal in name": lambda c: c["modeling"]["candidates"][0].__setitem__("name", "../evil"),
+    "url input path": lambda c: c["paths"].__setitem__("input_data", "https://x/y.csv"),
+    "ordinal without categories": lambda c: _var(c, "service_tier").pop("categories"),
+    "constant imputation without fill": lambda c: _var(c, "region_code").pop("fill_value"),
+    "temporal split without column": lambda c: (
+        c["partitioning"].__setitem__("split_strategy", "temporal"),
+        c["partitioning"].pop("temporal_column"),
+    ),
+    "misspelled key": lambda c: c["modeling"].__setitem__("primary_metrc", "rmse"),
+    "empty custom metric": lambda c: c["modeling"].__setitem__("primary_metric", "custom:"),
+    "stacking with one base": lambda c: c["modeling"]["candidates"][3].__setitem__("base_estimators", ["x"]),
+    "single with meta estimator": lambda c: c["modeling"]["candidates"][0].__setitem__("meta_estimator", {"estimator": "Ridge"}),
+    "extract features on numeric": lambda c: _var(c, "sensor_temp_c").__setitem__("extract_features", ["year"]),
+    "categorical target": lambda c: _var(c, "target_yield").__setitem__("type", "categorical"),
+    "missing project": lambda c: c.pop("project"),
+    "missing config_version": lambda c: c["project"].pop("config_version"),
+    "malformed config_version": lambda c: c["project"].__setitem__("config_version", "two"),
+    "onehot cap below 2": lambda c: _var(c, "region_code").__setitem__("max_onehot_categories", 1),
+    "zero psi threshold": lambda c: c["prediction"].__setitem__("drift_psi_warning", 0),
+    "plugin without class": lambda c: _derived(c, "temp_vs_tier").pop("plugin_class"),
+    "plugin without outputs": lambda c: _derived(c, "temp_vs_tier").pop("outputs"),
+    "outputs on a declarative op": lambda c: _derived(c, "temp_squared").__setitem__("outputs", [{"name": "x", "type": "numerical"}]),
+    "unknown operation": lambda c: _derived(c, "temp_squared").__setitem__("operation", "lag"),
+    "derived name with slash": lambda c: _derived(c, "temp_squared").__setitem__("name", "a/b"),
+    "derived feature without inputs": lambda c: _derived(c, "temp_squared").__setitem__("inputs", []),
+}
+
+
+def _derived(cfg: dict[str, Any], name: str) -> dict[str, Any]:
+    return next(d for d in cfg["feature_engineering"]["derived_features"] if d["name"] == name)
+
+
+@pytest.mark.parametrize("mutation", list(MUTATIONS))
+def test_schema_rejects_invalid_configuration(mutation: str) -> None:
+    cfg = copy.deepcopy(_reference())
+    MUTATIONS[mutation](cfg)
+    assert list(_schema("pipeline_config").iter_errors(cfg)), f"schema accepted: {mutation}"
+
+
+def test_yaml_loader_rejects_duplicate_keys() -> None:
+    from ruamel.yaml.constructor import DuplicateKeyError
+
+    yaml = validate_specs.YAML(typ="safe", pure=True)
+    yaml.allow_duplicate_keys = False
+    with pytest.raises(DuplicateKeyError):
+        yaml.load("partitioning:\n  test_size: 0.2\n  test_size: 0.3\n")
+
+
+def test_yaml_loader_uses_yaml_1_2_semantics() -> None:
+    yaml = validate_specs.YAML(typ="safe", pure=True)
+    doc = yaml.load("low: 1e-8\nflag: no\n")
+    assert doc == {"low": 1e-8, "flag": "no"}
+
+
+def test_example_run_manifest_is_valid() -> None:
+    sha = "0" * 64
+    manifest = {
+        "schema_version": "1.1",
+        "run_id": "2026-11-19-140301",
+        "project_name": "agnostic_regression_cycle",
+        "created_at": "2026-11-19T14:03:01Z",
+        "kind": "training",
+        "config_sha256": sha,
+        "dataset_sha256": sha,
+        "custom_metrics_module_sha256": None,
+        "feature_plugins_module_sha256": sha,
+        "stages": {
+            "validate": {
+                "status": "completed",
+                "artifacts": [{"kind": "test_split", "path": "artifacts/temp/2026-11-19-140301-test.parquet", "sha256": sha}],
+                "errors": [],
+                "warnings": ["W-PRT-003", "I-LEAK-001"],
+            },
+            "eda": {"status": "skipped"},
+        },
+        "promotion": None,
+        "environment": {"python_version": "3.11.9", "platform": "linux", "packages": {"scikit-learn": "1.5.2"}},
+    }
+    errors = list(_schema("run_manifest").iter_errors(manifest))
+    assert not errors, [e.message for e in errors]

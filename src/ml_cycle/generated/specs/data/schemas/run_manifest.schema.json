@@ -1,0 +1,340 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/sdd-ml-regression/run_manifest.schema.json",
+  "title": "Run Manifest",
+  "description": "One manifest per run at <manifests_dir>/<run_id>-run-manifest.json. It is the only mechanism stages use to locate artifacts produced by earlier stages of the same run (spec §2.3, ADR-005).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "project_name",
+    "created_at",
+    "kind",
+    "config_sha256",
+    "stages",
+    "environment"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.1"
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}-\\d{6}$",
+      "description": "yyyy-mm-dd-HHMMSS (UTC) of the run's first stage, advanced by whole seconds on collision; prefix of every artifact of the run."
+    },
+    "project_name": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "kind": {
+      "enum": [
+        "training",
+        "inference"
+      ],
+      "description": "training = validate/eda/train/evaluate run; inference = predict run."
+    },
+    "config_sha256": {
+      "$ref": "#/$defs/sha256",
+      "description": "Hash of the base pipeline_config.yaml bytes. Continuing a run with a different base config is E-RUN-003."
+    },
+    "resolved_config": {
+      "type": "object",
+      "description": "Fully resolved base configuration (defaults applied)."
+    },
+    "dataset_sha256": {
+      "$ref": "#/$defs/sha256",
+      "description": "Hash of the raw input file bytes, computed before any processing."
+    },
+    "custom_metrics_module_sha256": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Hash of paths.custom_metrics_module when configured (SEC-02)."
+    },
+    "feature_plugins_module_sha256": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Hash of feature_engineering.plugins_module when configured (SEC-02, ADR-009)."
+    },
+    "engine_version": {
+      "type": "string",
+      "description": "Installed ml_cycle version that created the run."
+    },
+    "hitl": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "overrides_path",
+        "overrides_sha256",
+        "applied"
+      ],
+      "properties": {
+        "overrides_path": {
+          "type": "string"
+        },
+        "overrides_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "applied": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "before",
+              "after"
+            ],
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "before": {},
+              "after": {}
+            }
+          }
+        }
+      }
+    },
+    "stages": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "validate": {
+          "$ref": "#/$defs/stage"
+        },
+        "eda": {
+          "$ref": "#/$defs/stage"
+        },
+        "train": {
+          "$ref": "#/$defs/stage"
+        },
+        "evaluate": {
+          "$ref": "#/$defs/stage"
+        },
+        "predict": {
+          "$ref": "#/$defs/stage"
+        }
+      }
+    },
+    "promotion": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "primary_metric",
+        "baseline_score",
+        "naive_score",
+        "top_candidate",
+        "candidate_score",
+        "lift_pct",
+        "min_baseline_lift_pct",
+        "champion"
+      ],
+      "properties": {
+        "primary_metric": {
+          "type": "string"
+        },
+        "baseline_score": {
+          "type": "number"
+        },
+        "naive_score": {
+          "type": "number",
+          "description": "Selection score of the naive reference predictor (FR-MOD-07)."
+        },
+        "candidate_score_std": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Std of the top candidate's fold scores; null when CV is disabled."
+        },
+        "top_candidate": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "candidate_score": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "lift_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "null when undefined (|baseline_score| < 1e-12 or no candidate)."
+        },
+        "min_baseline_lift_pct": {
+          "type": "number"
+        },
+        "champion": {
+          "type": "string"
+        }
+      }
+    },
+    "inference": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "model_bundle",
+        "model_bundle_sha256",
+        "source_run_id"
+      ],
+      "properties": {
+        "model_bundle": {
+          "type": "string"
+        },
+        "model_bundle_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "source_run_id": {
+          "type": "string"
+        }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "python_version",
+        "platform",
+        "packages"
+      ],
+      "properties": {
+        "python_version": {
+          "type": "string"
+        },
+        "platform": {
+          "type": "string"
+        },
+        "packages": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Installed distribution name -> version. Never environment variables (SEC-05)."
+        }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "stage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "running",
+            "completed",
+            "failed",
+            "skipped"
+          ]
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "finished_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "path",
+              "sha256"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "validated_data",
+                  "eda_report",
+                  "eda_summary",
+                  "figure",
+                  "train_split",
+                  "val_split",
+                  "test_split",
+                  "cv_metrics",
+                  "training_report",
+                  "model_bundle",
+                  "evaluation_report",
+                  "test_residuals",
+                  "predictions",
+                  "inference_audit"
+                ]
+              },
+              "path": {
+                "type": "string"
+              },
+              "sha256": {
+                "$ref": "#/$defs/sha256"
+              },
+              "role": {
+                "enum": [
+                  "baseline",
+                  "champion",
+                  "candidate",
+                  "baseline_champion"
+                ],
+                "description": "Only for model_bundle artifacts."
+              }
+            }
+          }
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^E-[A-Z]+-\\d{3}$"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[WI]-[A-Z]+-\\d{3}$"
+          }
+        }
+      }
+    }
+  }
+}

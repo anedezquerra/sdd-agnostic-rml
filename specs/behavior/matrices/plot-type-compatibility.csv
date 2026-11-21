@@ -1,0 +1,14 @@
+plot_type,section,role,allowed_variable_types,large_data_fallback
+hist_kde,univariate,variables,numerical,none (histogram binning scales)
+hist_kde_box,univariate,variables,numerical,none (histogram binning scales)
+bar_count,univariate,variables,categorical|ordinal|boolean,none (aggregated counts)
+scatter_reg,bivariate,x,numerical,hexbin of x vs y with regression line fitted on a deterministic subsample of max_plot_rows
+scatter_reg,bivariate,y,numerical,
+boxplot_strip,bivariate,x,categorical|ordinal|boolean,boxplot only (strip layer drawn from a deterministic stratified subsample of max_plot_rows)
+boxplot_strip,bivariate,y,numerical,
+rolling_trend,bivariate,x,datetime,none (rolling aggregate scales)
+rolling_trend,bivariate,y,numerical,
+correlation_heatmap,multivariate,variables,numerical (at least 2),none (computed on all rows)
+faceted_scatter,multivariate,x,numerical,hexbin per facet
+faceted_scatter,multivariate,y,numerical,
+faceted_scatter,multivariate,hue,categorical|ordinal|boolean,

@@ -1,0 +1,64 @@
+# Changelog
+
+All notable specification and implementation changes to this project will be documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Specifications (`specs/`)
+- Initialized Spec-Driven Development directory hierarchy and governance templates.
+- Lifecycle specification 2.1: run identity and manifest (§2.3), HITL overrides (§2.4), CLI stage precedence and exit codes (§2.2), primary-key integrity (`strict_pk`), general champion promotion rule (both metric directions, ties, zero baseline), configurable bootstrap, custom-metric failure policy, inference contract (§8.3), security requirements (§9.3) and a specification index (§9.4).
+- Completed `pipeline_config.schema.json`; added `hitl_overrides.schema.json` and `run_manifest.schema.json`.
+- Added ADR-003 (JSON Schema as config source of truth), ADR-004 (package layout), ADR-005 (run manifest), ADR-006 (HITL overrides).
+- Added decision matrices: error policy, out-of-range actions, metric direction, split/CV compatibility, plot-type compatibility.
+- Added data contracts for EDA summary, CV metrics, test residuals, predictions and the custom-metric plugin; extended the model bundle contract (integrity sidecar, input ranges, library versions).
+- Added threat model for bundle and plugin loading (SEC-01 … SEC-07).
+- Rewrote the pipeline lifecycle state machine (predict stage, run continuation, failure states).
+- Added 10 feature files and extended `leakage-prevention.feature` and `cli-execution.feature`.
+
+- Lifecycle specification 2.2 (robustness revision, configuration contract `2.2`):
+  - Leakage: partitions are created in `validate` and EDA excludes the Test set by default (ADR-007, `W-LEAK-002`).
+  - Modeling: final refit of persisted models on all Train+Val rows (FR-MOD-06); naive reference predictor (FR-MOD-07); warnings for lift within CV noise, constant features and Test degradation; documented tuning bias; non-finite predictions disqualify a model.
+  - Data: boolean, infinite, undeclared-category and timezone handling; duplicate headers, empty files, constant or transform-incompatible targets, invalid sample weights, incomplete split keys and high-cardinality onehot variables are caught in `validate`; stratification bin merging with random fallback.
+  - Configuration: `config_version`, YAML 1.2 with duplicate keys rejected, paths relative to the config file, writable-output check, variable type/option compatibility matrix with defaults, estimator parameter validation, at-least-one-feature rule.
+  - Operations: UTC run IDs with collision handling, run locks, artifact hash verification, atomic writes, interruption (exit 130) and internal-error codes, JSON Lines logging, performance envelope (new NFR).
+  - Inference: PSI drift checks against a training profile stored in the bundle, unseen-category counts, extrapolation share, non-finite prediction and empty-input errors, library-version warnings.
+  - Security: SEC-08 report escaping and SEC-09 safe spreadsheet parsing.
+  - Error catalogue grows from 56 to 92 codes. Added glossary, synthetic-dataset contract, feature conventions README and `security.feature`; 220 scenarios in total, every requirement traced to at least one.
+
+- Lifecycle specification 2.4 (configuration contract `2.4`, additive: new optional `feature_engineering` section):
+  - Feature-engineering extension point (ADR-009; FR-FE-01…06): declarative derived features from a catalogue of 14 operations and plugin transformers, computed inside the model pipeline and fitted on training rows only; leakage inherited from inputs (`E-LEAK-002`); plugin checks in `validate` and `train`; plugin code embedded in bundles (SEC-10).
+  - Bundle and manifest schema versions 1.1 (embedded plugins; feature-plugin hash).
+  - New codes `E-CFG-019`, `E-CFG-020`, `E-LEAK-002`, `E-PLG-005…007`, `E-FE-001…003`, `W-FE-001`; catalogue at 109 codes; 251 scenarios.
+- Lifecycle specification 2.3 (configuration contract `2.3`, additive: new optional `evaluation.huber_delta`):
+  - Estimator registry (`estimator-registry.csv`) with roles, sample-weight support, seed injection and determinism settings (FR-CFG-05; `E-CFG-017`, `E-CFG-018`).
+  - Exact metric definitions with weighting, undefined cases and a worked example verified against scikit-learn (FR-EVL-04; `W-EVL-006`, `E-TRN-002`).
+  - Report structure contract for the three reports (FR-RPT-01).
+  - Versioning and compatibility policy (ADR-008; FR-VER-01…03; `W-CFG-002`, `E-PRD-006`, `E-RUN-007`).
+  - Error catalogue grows to 99 codes.
+
+- Step catalogue (`specs/behavior/features/steps.md`): every concrete step matches exactly one of 391 typed patterns; feature files rewritten to it, and setup-order defects fixed along the way (runs created before configuration or data changes in `evaluation.feature` and `prediction.feature`; HITL path set after run creation; leakage scenario using a `string` feature that the type rules forbid; a fixture value that also violated the schema).
+- Requirement tags moved from features to scenarios; every requirement is tagged on at least one scenario and every error code is positively asserted (new `W-PRT-001` scenario).
+- Invalid-fixture catalogue: 30 configurations under `tests/fixtures/invalid/config/`, one per configuration-only error code, each failing for exactly its code.
+- FR-HITL-01 and ADR-006 state that the overrides path is fixed at run creation; `E-CFG-002` and `E-ING-001` now reference SEC-06 and SEC-09.
+
+### Tooling
+- `make spec-lint` replaces the partial reference checks with the data-free rule oracle (`tools/validators/config_semantics.py`) and adds step-catalogue, invalid-fixture, scenario-level traceability and code-assertion checks (15 checks); `make fixtures` regenerates the invalid fixtures.
+- `make spec-lint` gains a derived-feature check (14 checks); contract tests now total 69, including the reference plugins run against their contracts.
+- `make spec-diff` runs `tools/validators/spec_diff.py`, which fails on schema changes without the required version bump; CI runs it against the pull request's base branch.
+- `make spec-lint` gains checks for the estimator registry, contract-version consistency and metric lists (13 checks); contract tests now total 60.
+- `make spec-lint` now runs `tools/validators/validate_specs.py` (10 consistency checks) and `make test-contract` runs `tests/contract/` (35 tests); other test targets run pytest. Unimplemented targets say so explicitly.
+- `pyproject.toml` declares runtime dependencies and the build system; `.gitignore` ignores root-level pipeline outputs.
+
+### Implementation (`src/`)
+- Engine 0.1.0 implements the `validate` stage end to end: CLI with exit codes and stage precedence, configuration loading (YAML 1.2, schema with readable key paths, every data-free rule shared with `make spec-lint`, plugin imports, estimator parameter introspection, writable outputs), UTC run IDs, manifest, run lock, JSON Lines log, atomic artifacts, ingestion (FR-ING-01…09) and partitioning (FR-MOD-01). Later stages stop with `E-INT-001`.
+- `make codegen` ships the schemas and decision tables inside the package; `make verify-drift` now detects untracked or stale generated files.
+- Scaffolded hexagonal source layout (`core`, `adapters`, `generated`, `shared`).
+- Moved the layout into the `ml_cycle` package (`src/ml_cycle/`) and renamed `use-cases` to `use_cases` (ADR-004).
+
+### Tests (`tests/`)
+- Added the reference configuration and HITL overrides fixtures; made `bad_leakage_config.yaml` a complete configuration whose only defect is the leakage rule.
+- Added the reference custom-metric plugin fixture and the specification contract tests.
+- Added the reference feature-plugin fixture (`GroupDeviation`).
+- Added the synthetic-data generator, pytest-bdd step definitions (153 validate-stage acceptance cases passing), an integration test of a real validate run and generator unit tests.
+- Running the scenarios exposed and fixed two specification bugs: a stale contract version in `config-validation.feature` and an `E-CFG-014` scenario that left derived features in place.

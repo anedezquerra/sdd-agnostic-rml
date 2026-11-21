@@ -1,0 +1,10 @@
+type,allowed_dependency,allowed_imputation,default_imputation,allowed_scaler,default_scaler,allowed_encoding,default_encoding,min_max_allowed,categories,other_options
+numerical,independent|dependent|metadata,mean|median|most_frequent|constant|knn|iterative|drop,median,standard|robust|minmax|power|none,none,n/a,n/a,yes,not allowed,target_transform only when dependent
+categorical,independent|metadata,most_frequent|constant|drop,most_frequent,none,none,onehot|target|frequency,onehot,no,optional (values outside become missing),rare_category_min_freq; max_onehot_categories
+ordinal,independent|metadata,most_frequent|constant|drop,most_frequent,standard|minmax|none,none,n/a (ordinal codes in declared order),n/a,no,required,
+boolean,independent|metadata,most_frequent|constant|drop,most_frequent,none,none,n/a (0/1),n/a,no,not allowed,
+datetime,independent|metadata,mean|median|most_frequent|constant|drop (applied to extracted features),median,standard|robust|minmax|none (applied to extracted features),none,n/a,n/a,no,not allowed,extract_features; datetime_format
+string,metadata,n/a,n/a,n/a,n/a,n/a,n/a,no,not allowed,never a feature (free text is a non-goal)
+id,metadata,n/a,n/a,n/a,n/a,n/a,n/a,no,not allowed,part of the primary key
+group,metadata,n/a,n/a,n/a,n/a,n/a,n/a,no,not allowed,used by group split / group_kfold
+sample_weight,metadata,n/a (missing is E-ING-010),n/a,n/a,n/a,n/a,n/a,no,not allowed,at most one per configuration

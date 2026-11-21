@@ -1,0 +1,42 @@
+.PHONY: help fixtures spec-lint spec-diff codegen verify-drift test-unit test-integration test-contract test-acceptance test-all docs-build
+
+PYTHON ?= python
+# pytest exits with 5 when a folder has no tests yet; treat that as success until the suite exists.
+PYTEST_ALLOW_EMPTY = || [ $$? -eq 5 ]
+
+help: ## Show available Spec-Driven Development commands
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
+
+fixtures: ## Regenerate tests/fixtures/invalid/config/ from the reference configuration
+	$(PYTHON) tools/generators/make_invalid_fixtures.py
+
+spec-lint: ## Check schemas, fixtures, decision tables, features, step catalogue, error codes, paths and traceability
+	$(PYTHON) tools/validators/validate_specs.py
+
+BASE_REF ?= origin/main
+
+spec-diff: ## Fail on schema changes whose contract version was not bumped (ADR-008); BASE_REF=origin/main
+	$(PYTHON) tools/validators/spec_diff.py --base $(BASE_REF)
+
+codegen: ## Copy schemas and decision tables into src/ml_cycle/generated/ and write the contract version (ADR-003)
+	$(PYTHON) tools/generators/codegen.py
+
+verify-drift: codegen ## Fail if src/ml_cycle/generated/ or docs/rendered/ differ from what codegen produces (tracked or not)
+	@test -z "$$(git status --porcelain -- src/ml_cycle/generated docs/rendered)" || (git status --porcelain -- src/ml_cycle/generated docs/rendered; echo "[SDD] generated files are out of date: run make codegen and commit"; exit 1)
+
+test-unit: ## Run isolated domain and use-case tests (tests/unit)
+	$(PYTHON) -m pytest tests/unit -q $(PYTEST_ALLOW_EMPTY)
+
+test-integration: ## Run adapter and infrastructure integration tests (tests/integration)
+	$(PYTHON) -m pytest tests/integration -q $(PYTEST_ALLOW_EMPTY)
+
+test-contract: ## Verify specs, schemas and fixtures agree (tests/contract)
+	$(PYTHON) -m pytest tests/contract -q
+
+test-acceptance: ## Execute Gherkin BDD scenarios from specs/behavior (tests/acceptance)
+	$(PYTHON) -m pytest tests/acceptance -q $(PYTEST_ALLOW_EMPTY)
+
+test-all: test-unit test-integration test-contract test-acceptance ## Execute all verification suites
+
+docs-build: ## (not yet implemented) Render documentation into docs/rendered/
+	@echo "[DOCS] docs-build is not implemented yet."

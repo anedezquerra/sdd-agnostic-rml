@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Architecture & SDD Guide
+    url: ../blob/main/STRUCTURE.md
+    about: Review the repository layout and Spec-Driven Development workflow before opening an issue.

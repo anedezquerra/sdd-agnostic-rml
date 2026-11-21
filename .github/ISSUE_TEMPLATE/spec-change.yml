@@ -1,0 +1,51 @@
+name: Spec Change / Feature Proposal
+description: Propose a new specification or modify an existing contract in specs/
+title: "[SPEC]: "
+labels: ["spec-change", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        In this repository, **no implementation change occurs without a specification update first**.
+  - type: dropdown
+    id: spec-domain
+    attributes:
+      label: Target Specification Domain
+      description: Which directory under specs/ will be created or updated?
+      options:
+        - specs/product/ (PRD, User Story, RFC, Domain Glossary)
+        - specs/architecture/ (ADR, Diagram, NFR, Integration)
+        - specs/api/ (REST, GraphQL, gRPC, AsyncAPI)
+        - specs/data/ (Schema, Event Contract, Migration, Governance)
+        - specs/ui/ (Design Tokens, Component Contract, Flow, A11y)
+        - specs/behavior/ (Gherkin Feature, Edge-Case Matrix, State Machine)
+        - specs/security/ (Threat Model, Authz Policy, Compliance)
+        - specs/observability/ (Metrics, Traces, Logs, Alerts)
+        - specs/infrastructure/ (Topology, Environment, SLO)
+        - specs/ai/ (Prompts, Agents, Evals, Guardrails)
+    validations:
+      required: true
+  - type: dropdown
+    id: compatibility
+    attributes:
+      label: Backward Compatibility Impact
+      options:
+        - Additive / Non-breaking
+        - Breaking Change (requires major version bump & migration guide)
+        - Internal Clarification / Non-functional
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Problem Statement & Motivation
+      description: Why is this specification change needed?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Behavioral Acceptance Criteria
+      description: Outline key Gherkin scenarios or contract invariants.
+    validations:
+      required: true

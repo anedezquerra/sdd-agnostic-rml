@@ -1,0 +1,5 @@
+# Intentional failure: overrides may not relax leakage governance.
+# Expected: train stage fails with E-HITL-002, exit code 1.
+variables:
+  - name: "near_event_pressure"
+    acquisition_time: "long_before_target"

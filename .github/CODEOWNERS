@@ -1,0 +1,9 @@
+# Spec-Driven Development Ownership Rules
+# Changes to specifications and code generators require explicit architecture/spec review.
+
+*                       @engineering-team
+/specs/                 @architecture-team @product-owners
+/specs/security/        @security-team
+/specs/data/governance/ @security-team @data-governance
+/tools/generators/      @architecture-team
+/tools/linters/         @architecture-team

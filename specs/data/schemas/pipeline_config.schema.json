@@ -1,0 +1,1576 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/sdd-ml-regression/pipeline_config.schema.json",
+  "title": "Agnostic Regression Pipeline Configuration",
+  "description": "Structural contract for pipeline_config.yaml (source of truth per ADR-003). Cross-field and governance rules that JSON Schema cannot express (outlier weights summing to 1.0, references to declared variables/candidates, leakage rules, split/CV compatibility, estimator registry) are enforced by semantic validators and catalogued in specs/behavior/matrices/error-policy.csv. Any violation of this schema is error E-CFG-002.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "project",
+    "paths",
+    "ingestion",
+    "variables",
+    "partitioning",
+    "modeling",
+    "evaluation"
+  ],
+  "properties": {
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "config_version",
+        "name",
+        "random_state",
+        "execution_mode"
+      ],
+      "properties": {
+        "config_version": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+$",
+          "description": "Configuration contract version this file targets (major.minor). The engine accepts the same major version with a minor version not above its own; otherwise E-CFG-015."
+        },
+        "name": {
+          "$ref": "#/$defs/slug"
+        },
+        "description": {
+          "type": "string"
+        },
+        "random_state": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "execution_mode": {
+          "enum": [
+            "validate",
+            "eda",
+            "train",
+            "evaluate",
+            "predict",
+            "all"
+          ]
+        }
+      }
+    },
+    "paths": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input_data",
+        "output_root"
+      ],
+      "properties": {
+        "input_data": {
+          "$ref": "#/$defs/localPath"
+        },
+        "output_root": {
+          "$ref": "#/$defs/localPath"
+        },
+        "reports_dir": {
+          "$ref": "#/$defs/localPath",
+          "default": "artifacts/reports/"
+        },
+        "models_dir": {
+          "$ref": "#/$defs/localPath",
+          "default": "artifacts/models/"
+        },
+        "figures_dir": {
+          "$ref": "#/$defs/localPath",
+          "default": "artifacts/figures/"
+        },
+        "temp_parquet_dir": {
+          "$ref": "#/$defs/localPath",
+          "default": "artifacts/temp/"
+        },
+        "manifests_dir": {
+          "$ref": "#/$defs/localPath",
+          "default": "artifacts/manifests/"
+        },
+        "logs_dir": {
+          "$ref": "#/$defs/localPath",
+          "default": "logs/"
+        },
+        "custom_metrics_module": {
+          "$ref": "#/$defs/localPath",
+          "description": "Optional Python file; must resolve inside the project root (SEC-02)."
+        },
+        "hitl_overrides": {
+          "$ref": "#/$defs/localPath",
+          "description": "Optional HITL overrides YAML, read at the start of the train stage (spec §2.4, ADR-006)."
+        }
+      }
+    },
+    "ingestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file_format"
+      ],
+      "properties": {
+        "file_format": {
+          "enum": [
+            "csv",
+            "parquet",
+            "xlsx"
+          ]
+        },
+        "csv_options": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "delimiter": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1,
+              "default": ","
+            },
+            "encoding": {
+              "type": "string",
+              "default": "utf-8"
+            },
+            "decimal": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1,
+              "default": "."
+            }
+          }
+        },
+        "xlsx_options": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sheet_name": {
+              "type": [
+                "string",
+                "integer"
+              ],
+              "default": 0
+            }
+          }
+        },
+        "missing_sentinels": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "uniqueItems": true,
+          "default": []
+        },
+        "strict_schema": {
+          "type": "boolean",
+          "default": true
+        },
+        "strict_pk": {
+          "type": "boolean",
+          "default": true,
+          "description": "true = duplicate or null primary keys (the set of `id` variables) are a hard error E-ING-005; false = warn W-ING-002 and keep the first occurrence."
+        },
+        "drop_exact_duplicates": {
+          "type": "boolean",
+          "default": true
+        },
+        "datetime_format": {
+          "type": "string",
+          "description": "Default strptime format for datetime variables; a variable's own datetime_format takes precedence. Absent = ISO 8601 parsing."
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "default": "UTC",
+          "description": "IANA zone. Naive datetimes are interpreted in this zone; aware datetimes are converted to it."
+        }
+      }
+    },
+    "variables": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "$ref": "#/$defs/variable"
+      }
+    },
+    "feature_engineering": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Project-specific derived features computed inside the model pipeline (ADR-009, FR-FE-01..06).",
+      "properties": {
+        "plugins_module": {
+          "$ref": "#/$defs/localPath",
+          "description": "Python module with plugin transformers; must resolve inside the project root (SEC-02). Required when any derived feature uses operation 'plugin' (E-PLG-005)."
+        },
+        "derived_features": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/derivedFeature"
+          }
+        }
+      }
+    },
+    "analytic_eda": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "include_test_rows": {
+          "type": "boolean",
+          "default": false,
+          "description": "false = EDA analyses Train+Val rows only, so the Test set stays unseen by reviewers too (ADR-007). true = analyse all rows and raise W-LEAK-002."
+        },
+        "missingness": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "keep_max_pct": {
+              "$ref": "#/$defs/percent",
+              "default": 5.0
+            },
+            "impute_max_pct": {
+              "$ref": "#/$defs/percent",
+              "default": 40.0
+            },
+            "add_missing_indicators": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        },
+        "outlier_detection": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "methods": {
+              "type": "object",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "properties": {
+                "modified_z_score": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "enabled",
+                    "weight"
+                  ],
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "threshold": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "default": 3.5
+                    },
+                    "weight": {
+                      "$ref": "#/$defs/unitInterval"
+                    }
+                  }
+                },
+                "mean_std_z_score": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "enabled",
+                    "weight"
+                  ],
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "std_multiplier": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "default": 3.0
+                    },
+                    "weight": {
+                      "$ref": "#/$defs/unitInterval"
+                    }
+                  }
+                },
+                "tail_percentile": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "enabled",
+                    "weight"
+                  ],
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "lower_percentile": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 50,
+                      "default": 1.5
+                    },
+                    "upper_percentile": {
+                      "type": "number",
+                      "minimum": 50,
+                      "maximum": 100,
+                      "default": 97.0
+                    },
+                    "weight": {
+                      "$ref": "#/$defs/unitInterval"
+                    }
+                  }
+                }
+              }
+            },
+            "combined_score_cutoff": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "default": 0.6
+            },
+            "training_action": {
+              "enum": [
+                "flag_only",
+                "winsorize",
+                "drop_from_train"
+              ],
+              "default": "flag_only"
+            }
+          }
+        },
+        "target_diagnostics": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "skewness_warning_threshold": {
+              "type": "number",
+              "minimum": 0,
+              "default": 1.0
+            },
+            "kurtosis_warning_threshold": {
+              "type": "number",
+              "minimum": 0,
+              "default": 3.0
+            },
+            "zero_inflation_warning_pct": {
+              "$ref": "#/$defs/percent",
+              "default": 20.0
+            },
+            "quantile_bins": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 100,
+              "default": 10
+            },
+            "min_bin_share_pct": {
+              "$ref": "#/$defs/percent",
+              "default": 3.0
+            }
+          }
+        },
+        "collinearity": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "correlation_method": {
+              "enum": [
+                "pearson",
+                "spearman"
+              ],
+              "default": "spearman"
+            },
+            "high_corr_threshold": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "default": 0.9
+            },
+            "compute_vif": {
+              "type": "boolean",
+              "default": true
+            },
+            "vif_threshold": {
+              "type": "number",
+              "exclusiveMinimum": 1,
+              "default": 10.0
+            }
+          }
+        }
+      }
+    },
+    "visual_eda": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "layout": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "format": {
+              "enum": [
+                "png",
+                "svg",
+                "pdf"
+              ],
+              "default": "png"
+            },
+            "dpi": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 1200,
+              "default": 300
+            },
+            "width_inches": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 100,
+              "default": 10.0
+            },
+            "height_inches": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 100,
+              "default": 6.0
+            },
+            "style": {
+              "enum": [
+                "whitegrid",
+                "darkgrid",
+                "white",
+                "dark",
+                "ticks"
+              ],
+              "default": "whitegrid"
+            },
+            "color_palette": {
+              "type": "string",
+              "minLength": 1,
+              "default": "viridis"
+            },
+            "max_plot_rows": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 50000
+            }
+          }
+        },
+        "combinations": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "univariate": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "variables",
+                  "plot_type"
+                ],
+                "properties": {
+                  "variables": {
+                    "$ref": "#/$defs/nameList"
+                  },
+                  "plot_type": {
+                    "enum": [
+                      "hist_kde",
+                      "hist_kde_box",
+                      "bar_count"
+                    ]
+                  }
+                }
+              }
+            },
+            "bivariate": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "x",
+                  "y",
+                  "plot_type"
+                ],
+                "properties": {
+                  "x": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "y": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "plot_type": {
+                    "enum": [
+                      "scatter_reg",
+                      "boxplot_strip",
+                      "rolling_trend"
+                    ]
+                  }
+                }
+              }
+            },
+            "multivariate": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "plot_type"
+                ],
+                "oneOf": [
+                  {
+                    "additionalProperties": false,
+                    "required": [
+                      "variables"
+                    ],
+                    "properties": {
+                      "plot_type": {
+                        "const": "correlation_heatmap"
+                      },
+                      "variables": {
+                        "$ref": "#/$defs/nameList",
+                        "minItems": 2
+                      }
+                    }
+                  },
+                  {
+                    "additionalProperties": false,
+                    "required": [
+                      "x",
+                      "y",
+                      "hue"
+                    ],
+                    "properties": {
+                      "plot_type": {
+                        "const": "faceted_scatter"
+                      },
+                      "x": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "y": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "hue": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "partitioning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "test_size",
+        "split_strategy"
+      ],
+      "properties": {
+        "test_size": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "validation_size": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 1,
+          "default": 0.2
+        },
+        "split_strategy": {
+          "enum": [
+            "random",
+            "stratified_binned",
+            "group",
+            "temporal"
+          ]
+        },
+        "stratify_bins": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 100,
+          "default": 10
+        },
+        "temporal_column": {
+          "type": "string",
+          "minLength": 1
+        },
+        "group_column": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cv_strategy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "method": {
+              "enum": [
+                "kfold",
+                "stratified_binned_kfold",
+                "group_kfold",
+                "time_series_split"
+              ],
+              "default": "kfold"
+            },
+            "n_splits": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 50,
+              "default": 5
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "split_strategy": {
+                "const": "temporal"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "temporal_column"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "split_strategy": {
+                "const": "group"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "group_column"
+            ]
+          }
+        }
+      ]
+    },
+    "modeling": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "primary_metric",
+        "baseline",
+        "candidates"
+      ],
+      "properties": {
+        "primary_metric": {
+          "$ref": "#/$defs/metricRef"
+        },
+        "tie_breaker_metric": {
+          "$ref": "#/$defs/metricRef"
+        },
+        "min_baseline_lift_pct": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.0
+        },
+        "save_all_candidates": {
+          "type": "boolean",
+          "default": false
+        },
+        "baseline": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "estimator"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/slug"
+            },
+            "estimator": {
+              "$ref": "#/$defs/estimatorName"
+            },
+            "params": {
+              "type": "object",
+              "default": {}
+            }
+          }
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/candidate"
+          }
+        }
+      }
+    },
+    "hyperparameter_tuning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "n_trials": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 50
+        },
+        "timeout_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "default": null
+        },
+        "sampler": {
+          "enum": [
+            "TPESampler",
+            "RandomSampler",
+            "CmaEsSampler"
+          ],
+          "default": "TPESampler"
+        },
+        "pruner": {
+          "enum": [
+            "MedianPruner",
+            "HyperbandPruner",
+            "NopPruner"
+          ],
+          "default": "MedianPruner"
+        },
+        "n_jobs": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
+        "search_spaces": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/slug"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "$ref": "#/$defs/searchParam"
+            }
+          }
+        }
+      }
+    },
+    "evaluation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "builtin_metrics"
+      ],
+      "properties": {
+        "builtin_metrics": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/builtinMetric"
+          }
+        },
+        "custom_metrics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "function",
+              "greater_is_better"
+            ],
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/slug"
+              },
+              "function": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              },
+              "greater_is_better": {
+                "type": "boolean"
+              },
+              "kwargs": {
+                "type": "object",
+                "default": {}
+              }
+            }
+          }
+        },
+        "huber_delta": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1.0,
+          "description": "Threshold of the huber metric, in target units (specs/ai/evals/metric-definitions.md)."
+        },
+        "degradation_warning_pct": {
+          "type": "number",
+          "minimum": 0,
+          "default": 20.0,
+          "description": "W-EVL-003 when the champion's Test primary metric is worse than its selection score by more than this percentage (possible overfitting or distribution shift)."
+        },
+        "bootstrap": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "n_resamples": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 100000,
+              "default": 1000
+            },
+            "confidence_level": {
+              "type": "number",
+              "exclusiveMinimum": 0.5,
+              "exclusiveMaximum": 1,
+              "default": 0.95
+            }
+          }
+        },
+        "residual_diagnostics": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "top_n_worst_errors": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 25
+            },
+            "compute_permutation_importance": {
+              "type": "boolean",
+              "default": true
+            },
+            "compute_shap": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        }
+      }
+    },
+    "prediction": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Inputs of the predict stage. CLI flags --model and --input override model_bundle and input_data.",
+      "properties": {
+        "model_bundle": {
+          "$ref": "#/$defs/localPath"
+        },
+        "input_data": {
+          "$ref": "#/$defs/localPath"
+        },
+        "unknown_columns": {
+          "enum": [
+            "ignore",
+            "fail"
+          ],
+          "default": "ignore"
+        },
+        "drift_psi_warning": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 0.25,
+          "description": "W-PRD-004 for every feature whose Population Stability Index against the training profile reaches this value."
+        }
+      }
+    }
+  },
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+      "description": "Names that become part of artifact filenames: letters, digits, '_' and '-' only (SEC-04)."
+    },
+    "localPath": {
+      "type": "string",
+      "minLength": 1,
+      "not": {
+        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://"
+      },
+      "description": "Local filesystem path; URL schemes are rejected (SEC-06)."
+    },
+    "percent": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "unitInterval": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "nameList": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "builtinMetric": {
+      "enum": [
+        "rmse",
+        "mse",
+        "mae",
+        "median_ae",
+        "r2",
+        "adjusted_r2",
+        "mape",
+        "smape",
+        "explained_variance",
+        "max_error",
+        "huber"
+      ]
+    },
+    "metricRef": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/builtinMetric"
+        },
+        {
+          "type": "string",
+          "pattern": "^custom:[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        }
+      ]
+    },
+    "estimatorName": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+      "description": "Name resolved through the allow-listed estimator registry (SEC-07); unknown names are E-CFG-011."
+    },
+    "variable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type",
+        "dependency",
+        "acquisition_time"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Dataset column name (case-sensitive)."
+        },
+        "description": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "numerical",
+            "categorical",
+            "ordinal",
+            "boolean",
+            "string",
+            "datetime",
+            "id",
+            "group",
+            "sample_weight"
+          ]
+        },
+        "dependency": {
+          "enum": [
+            "independent",
+            "dependent",
+            "metadata"
+          ]
+        },
+        "acquisition_time": {
+          "enum": [
+            "long_before_target",
+            "near_target",
+            "after_target"
+          ]
+        },
+        "allow_near_target_in_training": {
+          "type": "boolean",
+          "default": false
+        },
+        "extract_features": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "year",
+              "quarter",
+              "month",
+              "day",
+              "dayofweek",
+              "dayofyear",
+              "hour",
+              "minute",
+              "is_weekend",
+              "month_sin",
+              "month_cos",
+              "dayofweek_sin",
+              "dayofweek_cos",
+              "hour_sin",
+              "hour_cos"
+            ]
+          }
+        },
+        "min_value": {
+          "type": "number"
+        },
+        "max_value": {
+          "type": "number"
+        },
+        "out_of_range_action": {
+          "enum": [
+            "report_only",
+            "coerce_to_nan",
+            "clip_to_bounds",
+            "drop_row"
+          ],
+          "default": "report_only"
+        },
+        "imputation": {
+          "enum": [
+            "mean",
+            "median",
+            "most_frequent",
+            "constant",
+            "knn",
+            "iterative",
+            "drop"
+          ]
+        },
+        "fill_value": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "scaler": {
+          "enum": [
+            "standard",
+            "robust",
+            "minmax",
+            "power",
+            "none"
+          ],
+          "default": "none"
+        },
+        "categories": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "encoding": {
+          "enum": [
+            "onehot",
+            "target",
+            "frequency"
+          ],
+          "default": "onehot"
+        },
+        "rare_category_min_freq": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "max_onehot_categories": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 1000,
+          "default": 50,
+          "description": "Upper bound on distinct Train+Val categories (after rare grouping) for onehot encoding; exceeding it is E-ING-012."
+        },
+        "datetime_format": {
+          "type": "string",
+          "description": "strptime format for this datetime variable; overrides ingestion.datetime_format."
+        },
+        "target_transform": {
+          "enum": [
+            "none",
+            "log1p",
+            "box-cox",
+            "yeo-johnson"
+          ],
+          "default": "none"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "ordinal"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "categories"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "imputation": {
+                "const": "constant"
+              }
+            },
+            "required": [
+              "imputation"
+            ]
+          },
+          "then": {
+            "required": [
+              "fill_value"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "datetime"
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "required": [
+                "extract_features"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "dependency": {
+                "const": "dependent"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "type": {
+                "const": "numerical"
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "required": [
+                "target_transform"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "candidate": {
+      "type": "object",
+      "required": [
+        "name",
+        "type"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/slug"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "type": {
+          "enum": [
+            "single",
+            "voting",
+            "stacking"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "single"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "estimator"
+            ],
+            "properties": {
+              "name": true,
+              "enabled": true,
+              "type": true,
+              "estimator": {
+                "$ref": "#/$defs/estimatorName"
+              },
+              "params": {
+                "type": "object"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "voting"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "base_estimators"
+            ],
+            "properties": {
+              "name": true,
+              "enabled": true,
+              "type": true,
+              "base_estimators": {
+                "$ref": "#/$defs/nameList",
+                "minItems": 2
+              },
+              "weights": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "stacking"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "base_estimators",
+              "meta_estimator"
+            ],
+            "properties": {
+              "name": true,
+              "enabled": true,
+              "type": true,
+              "base_estimators": {
+                "$ref": "#/$defs/nameList",
+                "minItems": 2
+              },
+              "meta_estimator": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "estimator"
+                ],
+                "properties": {
+                  "estimator": {
+                    "$ref": "#/$defs/estimatorName"
+                  },
+                  "params": {
+                    "type": "object"
+                  }
+                }
+              },
+              "passthrough": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ]
+    },
+    "searchParam": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "required": [
+            "low",
+            "high"
+          ],
+          "properties": {
+            "type": {
+              "const": "int"
+            },
+            "low": {
+              "type": "integer"
+            },
+            "high": {
+              "type": "integer"
+            },
+            "step": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "log": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": [
+            "low",
+            "high"
+          ],
+          "properties": {
+            "type": {
+              "const": "float"
+            },
+            "low": {
+              "type": "number"
+            },
+            "high": {
+              "type": "number"
+            },
+            "step": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "log": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": [
+            "choices"
+          ],
+          "properties": {
+            "type": {
+              "const": "categorical"
+            },
+            "choices": {
+              "type": "array",
+              "minItems": 1
+            }
+          }
+        }
+      ]
+    },
+    "derivedFeature": {
+      "type": "object",
+      "required": [
+        "name",
+        "operation",
+        "inputs"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/slug"
+        },
+        "description": {
+          "type": "string"
+        },
+        "operation": {
+          "enum": [
+            "sum",
+            "difference",
+            "product",
+            "ratio",
+            "log1p",
+            "sqrt",
+            "square",
+            "abs",
+            "clip",
+            "bin",
+            "date_diff",
+            "concat",
+            "group_mean",
+            "group_count",
+            "plugin"
+          ]
+        },
+        "inputs": {
+          "$ref": "#/$defs/nameList",
+          "maxItems": 50
+        },
+        "params": {
+          "type": "object",
+          "default": {}
+        },
+        "allow_near_target_in_training": {
+          "type": "boolean",
+          "default": false
+        },
+        "imputation": {
+          "enum": [
+            "mean",
+            "median",
+            "most_frequent",
+            "constant",
+            "knn",
+            "iterative",
+            "drop"
+          ]
+        },
+        "fill_value": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "scaler": {
+          "enum": [
+            "standard",
+            "robust",
+            "minmax",
+            "power",
+            "none"
+          ]
+        },
+        "encoding": {
+          "enum": [
+            "onehot",
+            "target",
+            "frequency"
+          ]
+        },
+        "rare_category_min_freq": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "max_onehot_categories": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 1000
+        },
+        "plugin_class": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "outputs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "type"
+            ],
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/slug"
+              },
+              "type": {
+                "enum": [
+                  "numerical",
+                  "categorical"
+                ]
+              }
+            }
+          }
+        },
+        "uses_target": {
+          "type": "boolean",
+          "default": false,
+          "description": "Plugin receives the training target in fit (never in transform)."
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "plugin"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "plugin_class",
+              "outputs"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "plugin_class"
+                  ]
+                },
+                {
+                  "required": [
+                    "outputs"
+                  ]
+                },
+                {
+                  "required": [
+                    "uses_target"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "imputation": {
+                "const": "constant"
+              }
+            },
+            "required": [
+              "imputation"
+            ]
+          },
+          "then": {
+            "required": [
+              "fill_value"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

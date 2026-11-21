@@ -1,0 +1,5 @@
+out_of_range_action,training_effect_on_value,training_effect_on_row,inference_effect,counted_in_report
+report_only,value kept unchanged,row kept,value kept unchanged,yes
+coerce_to_nan,value set to missing (then imputed by the pipeline),row kept,value set to missing,yes
+clip_to_bounds,value clipped to [min_value; max_value],row kept,value clipped to [min_value; max_value],yes
+drop_row,n/a,row removed before the validated snapshot,acts as coerce_to_nan (every inference row is scored),yes

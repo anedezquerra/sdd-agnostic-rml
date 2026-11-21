@@ -1,0 +1,16 @@
+operation,arity,input_types,output_type,stateful,params,definition,invalid_values
+sum,2..10,numerical,numerical,false,,x1 + x2 + ...,missing if any input is missing
+difference,2,numerical,numerical,false,,x1 - x2,missing if any input is missing
+product,2..10,numerical,numerical,false,,x1 * x2 * ...,missing if any input is missing
+ratio,2,numerical,numerical,false,,x1 / x2,missing when x2 == 0 (W-FE-001)
+log1p,1,numerical,numerical,false,,ln(1 + x),missing when x <= -1 (W-FE-001)
+sqrt,1,numerical,numerical,false,,sqrt(x),missing when x < 0 (W-FE-001)
+square,1,numerical,numerical,false,,x ** 2,
+abs,1,numerical,numerical,false,,|x|,
+clip,1,numerical,numerical,false,lower; upper (at least one),"min(max(x, lower), upper)",
+bin,1,numerical,ordinal,true,n_bins (2..100); strategy (quantile | uniform),bin index 0..n_bins-1 using edges learned on training rows; values beyond the learned range go to the first or last bin,
+date_diff,2,datetime,numerical,false,unit (days | hours | seconds),(x1 - x2) in the given unit,missing if any input is missing
+concat,2..4,categorical|ordinal|boolean,categorical,false,separator (default "_"),string join of the input values,missing if any input is missing
+group_mean,2,numerical + categorical|ordinal|boolean|group,numerical,true,min_count (default 1),mean of the numerical input per group of the second input learned on training rows; groups with fewer than min_count training rows or unseen groups get the overall training mean,
+group_count,1,categorical|ordinal|boolean|group,numerical,true,,number of training rows in the input's group; unseen groups get 0,
+plugin,1..50,any declared type,numerical | categorical (per output),declared by the plugin,plugin_class; params; outputs; uses_target,see specs/data/contracts/feature-plugin.md,output contract violations are E-FE-001

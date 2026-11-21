@@ -1,0 +1,18 @@
+name,library,import_path,min_version,allowed_roles,tree_based,native_missing,sample_weight,seed_param,deterministic_settings,notes
+LinearRegression,scikit-learn,sklearn.linear_model.LinearRegression,1.4,baseline|candidate|meta,false,false,true,,,
+Ridge,scikit-learn,sklearn.linear_model.Ridge,1.4,baseline|candidate|meta,false,false,true,random_state,,seed only used by stochastic solvers
+RidgeCV,scikit-learn,sklearn.linear_model.RidgeCV,1.4,baseline|candidate|meta,false,false,true,,,
+Lasso,scikit-learn,sklearn.linear_model.Lasso,1.4,baseline|candidate|meta,false,false,true,random_state,,
+LassoCV,scikit-learn,sklearn.linear_model.LassoCV,1.4,candidate|meta,false,false,true,random_state,,
+ElasticNet,scikit-learn,sklearn.linear_model.ElasticNet,1.4,baseline|candidate|meta,false,false,true,random_state,,
+ElasticNetCV,scikit-learn,sklearn.linear_model.ElasticNetCV,1.4,candidate|meta,false,false,true,random_state,,
+HuberRegressor,scikit-learn,sklearn.linear_model.HuberRegressor,1.4,baseline|candidate|meta,false,false,true,,,robust to target outliers
+KNeighborsRegressor,scikit-learn,sklearn.neighbors.KNeighborsRegressor,1.4,candidate,false,false,false,,,needs scaled features; cannot be used when a sample_weight variable is declared (E-CFG-018)
+SVR,scikit-learn,sklearn.svm.SVR,1.4,candidate,false,false,true,,,quadratic memory; not recommended above 50000 rows
+DecisionTreeRegressor,scikit-learn,sklearn.tree.DecisionTreeRegressor,1.4,candidate,true,true,true,random_state,,
+RandomForestRegressor,scikit-learn,sklearn.ensemble.RandomForestRegressor,1.4,candidate|meta,true,true,true,random_state,,deterministic for any n_jobs once random_state is set
+ExtraTreesRegressor,scikit-learn,sklearn.ensemble.ExtraTreesRegressor,1.4,candidate|meta,true,false,true,random_state,,
+GradientBoostingRegressor,scikit-learn,sklearn.ensemble.GradientBoostingRegressor,1.4,candidate,true,false,true,random_state,,
+HistGradientBoostingRegressor,scikit-learn,sklearn.ensemble.HistGradientBoostingRegressor,1.4,candidate,true,true,true,random_state,,early_stopping uses an internal split seeded by random_state
+LGBMRegressor,lightgbm,lightgbm.LGBMRegressor,4.3,candidate,true,true,true,random_state,deterministic=True; force_row_wise=True; verbose=-1,
+XGBRegressor,xgboost,xgboost.XGBRegressor,2.0,candidate,true,true,true,random_state,tree_method=hist; device=cpu,GPU training is not deterministic and is not supported

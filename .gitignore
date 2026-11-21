@@ -1,0 +1,62 @@
+# Operating System & Editors
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Node / JavaScript / TypeScript
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.npm/
+.turbo/
+dist/
+build/
+coverage/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Go / Rust / .NET
+bin/
+obj/
+target/
+vendor/
+
+# Infrastructure & Local Tooling Caches
+.terraform/
+*.tfstate
+*.tfstate.*
+.cache/
+tmp/
+
+# IMPORTANT: Never ignore .gitkeep or spec-generated directories
+!.gitkeep
+!src/ml_cycle/generated/
+!docs/rendered/
+
+# Pipeline outputs (paths from tests/fixtures/valid/pipeline_config.yaml); never commit data or models
+/artifacts/
+/logs/
+/data/

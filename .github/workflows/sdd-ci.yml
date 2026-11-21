@@ -1,0 +1,55 @@
+name: Spec-Driven Development CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  spec-validation-and-drift:
+    name: 1. Lint Specs & Check Codegen Drift
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # spec-diff compares with the base branch
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Lint Specifications
+        run: make spec-lint
+      - name: Check Contract Version Bumps (ADR-008)
+        run: make spec-diff BASE_REF=origin/${{ github.base_ref || 'main' }}
+      - name: Regenerate Artifacts & Verify Zero Drift
+        run: make verify-drift
+
+  verification-suites:
+    name: 2. Contract, Unit, Integration & Acceptance Tests
+    needs: spec-validation-and-drift
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Run Contract Tests
+        run: make test-contract
+      - name: Run Unit & Integration Tests
+        run: |
+          make test-unit
+          make test-integration
+      - name: Run Behavioral Acceptance Tests
+        run: make test-acceptance

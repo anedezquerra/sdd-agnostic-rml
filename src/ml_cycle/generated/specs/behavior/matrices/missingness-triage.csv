@@ -1,0 +1,4 @@
+condition,max_pct_threshold,recommendation
+missing_pct <= keep_max_pct,keep_max_pct,keep_variable
+keep_max_pct < missing_pct <= impute_max_pct,impute_max_pct,analyze_imputation
+missing_pct > impute_max_pct,impute_max_pct,drop_variable

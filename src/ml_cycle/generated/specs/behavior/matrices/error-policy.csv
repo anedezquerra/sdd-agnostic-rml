@@ -1,0 +1,110 @@
+code,severity,detected_in,condition,behavior,spec_ref
+E-CLI-001,error,cli,"Unknown --stage, missing --config, or a flag combination not allowed by FR-CLI-02 (e.g. --run-id with all/validate/predict, evaluate without --run-id)",Exit 2 before any stage starts; no manifest created,FR-CLI-02
+W-CLI-001,warning,cli,--stage differs from project.execution_mode,Use --stage; log both values,FR-CLI-01
+E-CFG-001,error,validate,"Configuration file is not parseable YAML 1.2, contains duplicate keys, or contains Python-specific tags",Exit 1; report line and column,FR-CFG-02 SEC-03
+E-CFG-002,error,validate,"Violation of pipeline_config.schema.json (missing required key, unknown key, wrong type, enum, bound, URL in a path, invalid name)",Exit 1; report every violation with its YAML key path,ADR-003 SEC-06
+E-CFG-003,error,validate,Not exactly one variable has dependency: dependent,Exit 1,§3
+E-CFG-004,error,validate,Two variables share the same name,Exit 1,§3
+E-CFG-005,error,validate,Weights of enabled outlier methods do not sum to 1.0 (tolerance 1e-6),Exit 1; report the actual sum,FR-EDA-02
+E-CFG-006,error,validate,"Inconsistent thresholds or search space: keep_max_pct > impute_max_pct, min_value > max_value, low > high, log scale with low <= 0, or step combined with log",Exit 1,FR-EDA-01 FR-ING-03 FR-MOD-04
+E-CFG-007,error,validate,"Reference to an undeclared variable (visual_eda, temporal_column, group_column) or undeclared candidate (base_estimators, search_spaces), or a generated feature name colliding with a declared variable",Exit 1; name the dangling reference,FR-VIS-01 FR-MOD-02 FR-MOD-03
+E-CFG-008,error,validate,"split_strategy / cv_strategy.method combination marked error in split-cv-compatibility.csv, or temporal_column not datetime, or group_column not type group",Exit 1,FR-MOD-01
+E-CFG-009,error,validate,primary_metric or tie_breaker_metric is custom:<name> and <name> is not declared in evaluation.custom_metrics,Exit 1,FR-EVL-02
+E-CFG-011,error,validate,estimator name is not in the allow-listed estimator registry,Exit 1; list supported names,FR-CFG-05 SEC-07
+E-CFG-012,error,validate,A variable uses an option or dependency its type does not allow per variable-option-compatibility.csv,Exit 1; name variable and option,FR-CFG-04
+E-CFG-013,error,validate,A key in a candidate's params or search_spaces is not a parameter of its estimator,Exit 1; list valid parameters,FR-CFG-05
+E-CFG-014,error,validate|train,No feature remains in X after leakage stripping and exclusions (re-checked after HITL merge),Exit 1,FR-ING-02 FR-HITL-03
+E-CFG-015,error,validate,project.config_version is not supported by the engine (different major or higher minor),Exit 1; report supported version,FR-CFG-03
+E-CFG-016,error,validate,More than one variable of type sample_weight,Exit 1,FR-CFG-04
+E-CFG-017,error,validate,A candidate's params set the estimator's seed parameter (the seed always comes from project.random_state),Exit 1,FR-CFG-05
+E-CFG-018,error,validate,"An estimator is used in a role its registry entry does not allow, or does not support sample weights while a sample_weight variable is declared",Exit 1; name estimator and reason,FR-CFG-05
+E-CFG-019,error,validate,"A derived feature's inputs, input types, arity or params do not match its operation in derived-feature-operations.csv",Exit 1; name feature and rule,FR-FE-01
+E-CFG-020,error,validate,A derived feature uses an input defined later in derived_features (including cycles),Exit 1; name feature and input,FR-FE-01
+W-CFG-001,warning,validate,tie_breaker_metric equals primary_metric,Continue; ties fall through to candidate order,FR-CFG-04
+W-CFG-002,warning,validate,The configuration uses a deprecated key,Continue; name the replacement and the version that removes it,FR-VER-02
+E-IO-001,error,validate,An output directory cannot be created or written,Exit 1; name the directory,FR-CFG-01
+E-LEAK-001,error,validate,independent variable with acquisition_time near_target and allow_near_target_in_training not true,Exit 1; no data is read,FR-ING-02
+E-LEAK-002,error,validate,A derived feature has the target or an after_target variable among its (direct or indirect) inputs,Exit 1; no data is read,FR-FE-03
+I-LEAK-001,info,validate,Non-dependent after_target variable stripped from X,Continue; list in Leakage Audit Warning of every report,FR-ING-02
+W-LEAK-001,warning,validate,near_target variable included in X by explicit opt-in,Continue; list in Leakage Audit Warning of every report,FR-ING-02
+W-LEAK-002,warning,eda,analytic_eda.include_test_rows is true,Analyse all rows; list in Leakage Audit Warning,§5.0 ADR-007
+E-ING-001,error,validate,"Input data file missing or unreadable in the declared file_format, or an unsafe spreadsheet",Exit 1,FR-ING-01 SEC-09
+E-ING-002,error,validate,Target column absent from the dataset,Exit 1,FR-ING-01
+E-ING-003,error,validate,A declared variable is absent from the dataset,Exit 1; list all missing columns,FR-ING-01
+E-ING-004,error,validate,Dataset has columns not declared in variables and strict_schema is true,Exit 1; list undeclared columns,§3
+W-ING-001,warning,validate,Dataset has columns not declared in variables and strict_schema is false,Drop undeclared columns from the snapshot; continue,§3
+E-ING-005,error,validate,Duplicate or null primary-key values and strict_pk is true,Exit 1; report count and sample keys,FR-ING-05
+W-ING-002,warning,validate,Duplicate or null primary-key values and strict_pk is false,Keep first occurrence; drop null-key rows; continue,FR-ING-05
+I-ING-001,info,validate,No variable of type id declared,Skip primary-key checks,FR-ING-05
+W-ING-003,warning,validate,Values not parseable into the declared type,Coerce to missing; report count per variable,FR-ING-04
+W-ING-004,warning,validate,Rows with missing target,Drop rows; report count,FR-ING-06
+W-ING-005,warning,validate,Infinite values in numerical variables,Coerce to missing; report count per variable,FR-ING-04
+W-ING-006,warning,validate,Values outside the declared categories of an ordinal or categorical variable,Coerce to missing; report count per variable,FR-ING-04
+W-ING-007,warning,validate,Target has fewer than 10 distinct values,Continue; recommend reviewing the problem type,FR-ING-06
+E-ING-007,error,validate,"No data rows in the file, or zero rows remain after cleaning (deduplication; drop_row; missing target)",Exit 1,FR-ING-01 FR-ING-06
+E-ING-008,error,validate,Duplicate column names in the input file after trimming whitespace,Exit 1; list duplicates,FR-ING-01
+E-ING-009,error,validate,Target is constant after cleaning,Exit 1,FR-ING-06
+E-ING-010,error,validate,"sample_weight has missing, non-finite or negative values, or sums to 0",Exit 1,FR-ING-07
+E-ING-011,error,validate,Target values incompatible with target_transform (box-cox with value <= 0; log1p with value <= -1),Exit 1; suggest yeo-johnson,FR-ING-06
+E-ING-012,error,validate,An onehot variable has more Train+Val categories than max_onehot_categories after rare grouping,Exit 1; suggest rare_category_min_freq or another encoding,FR-ING-08
+E-ING-013,error,validate,Missing values in the group_column or temporal_column used for splitting,Exit 1; report count,FR-ING-07
+E-PRT-001,error,validate,"A partition or CV fold would be empty, or there are fewer groups than test/validation splits or n_splits require",Exit 1,FR-MOD-01
+W-PRT-001,warning,validate,split/CV combination marked warn in split-cv-compatibility.csv,Continue; note in training report,FR-MOD-01
+W-PRT-002,warning,validate,cv_strategy.enabled is true and validation_size is non-zero,Ignore validation_size,FR-MOD-01
+W-PRT-003,warning,validate,A group variable is declared but neither split_strategy nor cv_strategy uses groups,Continue; rows of one group may appear in several partitions,FR-MOD-01 §1.4
+W-PRT-004,warning,validate,stratified_binned split or CV cannot form at least 2 target bins after merging,Fall back to random split / kfold,FR-MOD-01
+E-RUN-001,error,cli,"Stage already completed in the given run, or no free run_id within 60 seconds of the start time",Exit 1; nothing is overwritten,FR-RUN-01 FR-RUN-03
+E-RUN-002,error,cli,--run-id unknown or its prerequisite stage is not completed,Exit 1,FR-RUN-03
+E-RUN-003,error,cli,SHA-256 of the base configuration differs from the run manifest,Exit 1,FR-RUN-03
+E-RUN-004,error,cli,The run lock is held by a live process or by a process on another host,Exit 1; report lock owner,FR-RUN-04
+E-RUN-005,error,any,Invocation interrupted by SIGINT or SIGTERM,Mark stage failed; release lock; exit 130,FR-RUN-05
+E-RUN-006,error,eda|train|evaluate,An upstream artifact's SHA-256 differs from the manifest,Exit 1; name the artifact,FR-RUN-02
+E-RUN-007,error,cli,The run manifest schema_version is not readable by this engine,Exit 1; report both versions,FR-VER-03
+W-RUN-001,warning,cli,Stale run lock left by a dead process on the same host,Reclaim the lock; continue,FR-RUN-04
+E-INT-001,error,any,Unexpected internal exception,Mark stage failed; write traceback to the daily log; exit 1,FR-RUN-05
+E-FE-001,error,train,"A feature plugin returned the wrong number of rows or columns, or a non-numeric value for a numerical output",Exit 1; name feature and mismatch,FR-FE-04
+E-FE-002,error,train,A feature plugin's transform gave different results on two calls with the same rows,Exit 1,FR-FE-04
+E-FE-003,error,train,A fitted feature plugin cannot be serialized and reloaded with identical output,Exit 1,FR-FE-04
+W-FE-001,warning,train|evaluate|predict,Derived feature values are invalid (division by zero; log1p of value <= -1; sqrt of negative; non-finite plugin output),Set to missing; report count per feature,FR-FE-02
+E-HITL-001,error,train,paths.hitl_overrides file missing or not parseable YAML,Exit 1,FR-HITL-03
+E-HITL-002,error,train,Overrides contain a key outside the allow-list in hitl_overrides.schema.json,Exit 1; name the key,FR-HITL-02
+E-HITL-003,error,train,Overrides reference an unknown variable or candidate name,Exit 1,FR-HITL-03
+E-PLG-001,error,validate,custom_metrics_module missing or fails to import,Exit 1; include the import error,FR-EVL-02
+E-PLG-002,error,validate,A declared custom metric function is not defined in the module,Exit 1,FR-EVL-02
+E-PLG-003,error,validate,"Function signature cannot bind (y_true, y_pred, **kwargs) with the configured kwargs",Exit 1,FR-EVL-02
+E-PLG-004,error,train,"Custom metric used as primary_metric or tie_breaker_metric raised, or returned a non-scalar or non-finite value",Exit 1; selection cannot proceed,FR-EVL-02
+E-PLG-005,error,validate,"A derived feature uses operation plugin but feature_engineering.plugins_module is not configured, missing, or fails to import",Exit 1; include the import error,FR-FE-04
+E-PLG-006,error,validate,A declared plugin_class is not defined in the feature plugin module,Exit 1,FR-FE-04
+E-PLG-007,error,validate,"A plugin class lacks fit/transform/get_params, its params cannot be bound, or the module imports a package outside the allowed set",Exit 1; name the class and problem,FR-FE-04 SEC-10
+W-PLG-001,warning,train|evaluate,"Custom metric not used for selection raised, or returned a non-scalar or non-finite value",Report NaN; continue,FR-EVL-02
+W-VIS-001,warning,eda,plot_type incompatible with variable types per plot-type-compatibility.csv,Skip chart; continue,FR-VIS-02
+W-VIS-002,warning,eda,Fewer than 3 non-null points for a chart,Skip chart; continue,FR-VIS-02
+I-VIS-001,info,eda,Row count exceeds max_plot_rows,Apply large_data_fallback from plot-type-compatibility.csv,FR-VIS-02
+E-TRN-001,error,train,Baseline fails to fit on any fold or produces a non-finite prediction,Exit 1,FR-MOD-03
+W-TRN-001,warning,train,A candidate fails to fit on any fold or produces a non-finite prediction,Exclude candidate; record reason; continue,FR-MOD-03
+E-TRN-002,error,train,The primary or tie-breaker metric is undefined on a CV fold or the validation set,Exit 1; name metric and fold,FR-EVL-04
+I-TRN-001,info,train,Optuna study stopped by timeout_seconds before n_trials,Use best trial so far,FR-MOD-04
+W-TRN-003,warning,train,The champion's selection score does not beat the naive reference,Continue; flag prominently in the training report,FR-MOD-07
+W-TRN-004,warning,train,Promoted candidate's improvement over the baseline is smaller than the std of its CV fold scores,Continue; decision unchanged,FR-MOD-05
+W-TRN-005,warning,train,A feature has at most one distinct non-missing value in the training rows,Drop it inside the pipeline; report it,FR-MOD-02
+W-EVL-001,warning,evaluate,Rows with y_true == 0 excluded from mape,Report excluded count,FR-EVL-01
+W-EVL-002,warning,evaluate,compute_shap is true but the champion is not tree-based,Skip SHAP,FR-EVL-03
+W-EVL-003,warning,evaluate,Champion Test primary metric worse than its selection score by more than degradation_warning_pct,Continue; flag possible overfitting or shift,FR-EVL-01
+W-EVL-004,warning,evaluate,Fewer than 30 Test rows,Omit bootstrap confidence intervals,FR-EVL-01
+W-EVL-005,warning,evaluate,adjusted_r2 undefined because n <= p + 1,Report NaN,FR-EVL-01
+W-EVL-006,warning,train|evaluate,A metric is undefined for the data (see metric-definitions.md) outside model selection,Report NaN with the reason,FR-EVL-04
+E-PRD-001,error,predict,Model bundle or its .sha256 sidecar missing or unreadable,Exit 1,FR-PRD-01
+E-PRD-002,error,predict,A column required by input_schema is absent from the inference data,Exit 1; list missing columns,FR-PRD-02
+E-PRD-003,error,predict,Inference data has columns not in input_schema and unknown_columns is fail,Exit 1,FR-PRD-02
+E-PRD-004,error,predict,The bundle produced a non-finite prediction,Exit 1; report affected row_index values,FR-PRD-03
+E-PRD-005,error,predict,Inference data has no rows,Exit 1,FR-PRD-02
+E-PRD-006,error,predict|evaluate,The bundle schema_version is not readable by this engine,Exit 1; nothing is used from the bundle,FR-VER-03
+W-PRD-001,warning,predict,Inference data has columns not in input_schema and unknown_columns is ignore,Ignore columns; record in audit,FR-PRD-02
+W-PRD-002,warning,predict,Inference data contains the target column,Ignore it,FR-PRD-02
+W-PRD-003,warning,predict,Out-of-range values in inference data,Apply out_of_range_action (drop_row acts as coerce_to_nan); record counts in audit,FR-PRD-03
+W-PRD-004,warning,predict,A feature's PSI against the training profile is >= drift_psi_warning,Continue; list features and PSI in audit,FR-PRD-04
+W-PRD-005,warning,predict,Categories not seen in training,Encode per fitted encoder; record counts in audit,FR-PRD-02
+W-PRD-006,warning,predict,scikit-learn or estimator library major/minor version differs between bundle and runtime,Continue; record both versions in audit,FR-PRD-01
+I-PRD-001,info,predict,Predictions outside the training target range,Record share in audit,FR-PRD-04
+E-SEC-001,error,validate,custom_metrics_module resolves outside the project root,Exit 1,SEC-02
+E-SEC-002,error,predict|evaluate,Bundle SHA-256 does not match its sidecar,Exit 1; nothing is unpickled,SEC-01

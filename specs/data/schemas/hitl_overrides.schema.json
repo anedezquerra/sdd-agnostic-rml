@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/sdd-ml-regression/hitl_overrides.schema.json",
+  "title": "Human-in-the-Loop Overrides",
+  "description": "Allow-list of configuration keys a reviewer may change between the eda and train stages (spec §2.4, ADR-006). Anything not listed here — including acquisition_time, allow_near_target_in_training, dependency, type, partitioning and random_state — is rejected with E-HITL-002. Unknown variable or candidate names are E-HITL-003.",
+  "type": "object",
+  "additionalProperties": false,
+  "minProperties": 1,
+  "properties": {
+    "variables": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "minProperties": 2,
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "exclude_from_training": { "const": true, "description": "Removes the variable from X (e.g. after a drop_variable recommendation)." },
+          "imputation": { "enum": ["mean", "median", "most_frequent", "constant", "knn", "iterative", "drop"] },
+          "fill_value": { "type": ["string", "number", "boolean"] },
+          "scaler": { "enum": ["standard", "robust", "minmax", "power", "none"] },
+          "encoding": { "enum": ["onehot", "target", "frequency"] },
+          "rare_category_min_freq": { "type": "number", "minimum": 0, "exclusiveMaximum": 1 },
+          "target_transform": { "enum": ["none", "log1p", "box-cox", "yeo-johnson"] }
+        }
+      }
+    },
+    "analytic_eda": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outlier_detection"],
+      "properties": {
+        "outlier_detection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["training_action"],
+          "properties": {
+            "training_action": { "enum": ["flag_only", "winsorize", "drop_from_train"] }
+          }
+        }
+      }
+    },
+    "modeling": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["candidates"],
+      "properties": {
+        "candidates": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "enabled"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "enabled": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "hyperparameter_tuning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" }
+      }
+    }
+  }
+}

@@ -1,0 +1,89 @@
+"""Filesystem adapter: hashing, atomic writes (NFR-OPS-01) and dataset reading (FR-ING-01, SEC-09)."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import zipfile
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+from ml_cycle.shared.errors import PipelineError
+
+XLSX_MAX_EXPANSION = 20
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def atomic_write_bytes(path: Path, data: bytes) -> None:
+    """Write via a temporary file in the same directory, then rename over the target."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}")
+    with tmp.open("wb") as fh:
+        fh.write(data)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
+
+
+def atomic_write_parquet(path: Path, frame: pd.DataFrame) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}")
+    frame.to_parquet(tmp, engine="pyarrow", compression="snappy", index=False)
+    os.replace(tmp, path)
+
+
+def read_dataset(path: Path, ingestion: dict[str, Any]) -> pd.DataFrame:
+    """Read the raw input with every cell as text (or native value) and the header row untouched.
+
+    Column names are returned as given in the file (whitespace trimmed), possibly duplicated, so
+    that duplicate headers can be reported (E-ING-008) instead of being renamed by pandas.
+    """
+    if not path.is_file():
+        raise PipelineError.of("E-ING-001", f"input data file {path} does not exist", path=str(path))
+    fmt = ingestion["file_format"]
+    try:
+        if fmt == "csv":
+            opts = ingestion.get("csv_options", {})
+            raw = pd.read_csv(path, sep=opts.get("delimiter", ","), encoding=opts.get("encoding", "utf-8"),
+                              header=None, dtype=str, keep_default_na=False, na_filter=False)
+        elif fmt == "parquet":
+            frame = pd.read_parquet(path)
+            raw = pd.concat([pd.DataFrame([list(frame.columns)]), pd.DataFrame(frame.to_numpy(dtype=object))],
+                            ignore_index=True)
+        else:
+            _check_xlsx_expansion(path)
+            sheet = ingestion.get("xlsx_options", {}).get("sheet_name", 0)
+            raw = pd.read_excel(path, sheet_name=sheet, header=None, dtype=object)
+    except PipelineError:
+        raise
+    except pd.errors.EmptyDataError:
+        raise PipelineError.of("E-ING-007", f"input data file {path} has no data rows") from None
+    except Exception as exc:  # noqa: BLE001 - any reader failure is an unreadable input
+        raise PipelineError.of("E-ING-001", f"input data file {path} is not readable as {fmt}: {exc}") from None
+    if raw.empty:
+        raise PipelineError.of("E-ING-007", f"input data file {path} has no data rows")
+    header = ["" if pd.isna(h) else str(h).strip() for h in raw.iloc[0]]
+    body = raw.iloc[1:].reset_index(drop=True)
+    body.columns = header
+    return body
+
+
+def _check_xlsx_expansion(path: Path) -> None:
+    """Reject spreadsheets whose decompressed XML is far larger than the file (SEC-09)."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            expanded = sum(info.file_size for info in archive.infolist())
+    except zipfile.BadZipFile:
+        raise PipelineError.of("E-ING-001", f"{path} is not a valid .xlsx file") from None
+    if expanded > XLSX_MAX_EXPANSION * max(path.stat().st_size, 1):
+        raise PipelineError.of("E-ING-001", f"{path} expands to more than {XLSX_MAX_EXPANSION} times its size",
+                               expanded_bytes=expanded)

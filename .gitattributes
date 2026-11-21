@@ -1,0 +1,5 @@
+* text=auto eol=lf
+
+# Collapse auto-generated SDD artifacts in GitHub pull request diffs
+src/ml_cycle/generated/** linguist-generated=true
+docs/rendered/** linguist-generated=true

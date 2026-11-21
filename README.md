@@ -1,0 +1,38 @@
+# sdd-ml-regression
+
+A **Spec-Driven Development (SDD)** repository where formal, machine-readable specifications in `specs/` serve as the single source of truth from which code, types, tests, infrastructure policies, and documentation are derived and verified.
+
+## Quickstart
+
+```bash
+# Install the engine with its development tools
+pip install -e ".[dev]"
+
+# View all available SDD workflow commands
+make help
+
+# 1. Check that the specifications are consistent
+make spec-lint
+
+# 2. Copy schemas and decision tables into the engine package
+make codegen
+
+# 3. Run all verification suites (unit, integration, contract, acceptance)
+make test-all
+```
+
+## Running the engine
+
+Engine 0.1.0 implements the `validate` stage: configuration checks, data ingestion, the validated snapshot and the Train/Validation/Test partitions, with a run manifest and a daily JSON Lines log. Later stages are specified but not implemented yet.
+
+```bash
+python -m ml_cycle.cli --config path/to/pipeline_config.yaml --stage validate
+```
+
+Exit codes: `0` success (warnings allowed), `1` error, `2` usage error, `130` interrupted. Every error and warning has a stable code listed in `specs/behavior/matrices/error-policy.csv`.
+
+## Key Documents
+* **[STRUCTURE.md](./STRUCTURE.md)**: Complete directory-by-directory architecture guide (every folder explained).
+* **[FILES.md](./FILES.md)**: File-by-file reference: what each file defines, how it relates to the others, and whether it is a source of truth.
+* **[CONTRIBUTING.md](./CONTRIBUTING.md)**: Spec-first contribution rules and pull request checklist.
+* **[CHANGELOG.md](./CHANGELOG.md)**: Version history tracking specification and implementation changes.

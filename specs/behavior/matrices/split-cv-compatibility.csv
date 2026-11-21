@@ -1,0 +1,17 @@
+split_strategy,cv_method,verdict,code,reason
+random,kfold,allowed,,
+random,stratified_binned_kfold,allowed,,
+random,group_kfold,warn,W-PRT-001,Groups may straddle Train+Val and Test
+random,time_series_split,error,E-CFG-008,Time-ordered folds require a temporal split
+stratified_binned,kfold,allowed,,
+stratified_binned,stratified_binned_kfold,allowed,,
+stratified_binned,group_kfold,warn,W-PRT-001,Groups may straddle Train+Val and Test
+stratified_binned,time_series_split,error,E-CFG-008,Time-ordered folds require a temporal split
+group,kfold,error,E-CFG-008,Groups would leak across folds
+group,stratified_binned_kfold,error,E-CFG-008,Groups would leak across folds
+group,group_kfold,allowed,,
+group,time_series_split,error,E-CFG-008,Time-ordered folds require a temporal split
+temporal,kfold,error,E-CFG-008,Future rows would train models evaluated on the past
+temporal,stratified_binned_kfold,error,E-CFG-008,Future rows would train models evaluated on the past
+temporal,group_kfold,error,E-CFG-008,Future rows would train models evaluated on the past
+temporal,time_series_split,allowed,,
