@@ -23,7 +23,7 @@ make test-all
 
 ## Running the engine
 
-Engine 0.1.0 implements the `validate` stage: configuration checks, data ingestion, the validated snapshot and the Train/Validation/Test partitions, with a run manifest and a daily JSON Lines log. It also resolves `--run-id` continuations: it checks the run and verifies upstream artifact hashes. Later stages are specified but not implemented yet.
+Engine 0.1.0 implements the `validate` stage: configuration checks, data ingestion, the validated snapshot and the Train/Validation/Test partitions, with a run manifest and a daily JSON Lines log. It also resolves `--run-id` continuations: it checks the run and verifies upstream artifact hashes. The `train` stage benchmarks the models, tunes them, promotes a champion and writes bundles, CV metrics and the training report. HITL overrides and the `eda`, `evaluate` and `predict` stages are specified but not implemented yet.
 
 ```bash
 python -m ml_cycle.cli --config path/to/pipeline_config.yaml --stage validate

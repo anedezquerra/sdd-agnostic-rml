@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import zipfile
 from pathlib import Path
@@ -23,8 +24,11 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def atomic_write_bytes(path: Path, data: bytes) -> None:
-    """Write via a temporary file in the same directory, then rename over the target."""
+def atomic_write_bytes(path: Path, data: bytes) -> str:
+    """Write via a temporary file in the same directory, then rename over the target.
+
+    Returns the SHA-256 of the bytes written, so callers never reopen the file to hash it.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}")
     with tmp.open("wb") as fh:
@@ -32,13 +36,14 @@ def atomic_write_bytes(path: Path, data: bytes) -> None:
         fh.flush()
         os.fsync(fh.fileno())
     os.replace(tmp, path)
+    return hashlib.sha256(data).hexdigest()
 
 
-def atomic_write_parquet(path: Path, frame: pd.DataFrame) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}")
-    frame.to_parquet(tmp, engine="pyarrow", compression="snappy", index=False)
-    os.replace(tmp, path)
+def atomic_write_parquet(path: Path, frame: pd.DataFrame) -> str:
+    """Serialize in memory and write atomically; returns the SHA-256 of the file."""
+    buffer = io.BytesIO()
+    frame.to_parquet(buffer, engine="pyarrow", compression="snappy", index=False)
+    return atomic_write_bytes(path, buffer.getvalue())
 
 
 def read_dataset(path: Path, ingestion: dict[str, Any]) -> pd.DataFrame:

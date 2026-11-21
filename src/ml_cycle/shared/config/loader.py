@@ -110,7 +110,8 @@ def _apply_defaults(node: Any, schema: dict[str, Any], defs: dict[str, Any]) -> 
             _apply_defaults(node[name], sub, defs)
 
 
-def _import_module(path: Path) -> Any:
+def import_module_file(path: Path) -> Any:
+    """Import a trusted project module (SEC-02) under a unique throwaway name."""
     spec = importlib.util.spec_from_file_location(f"ml_cycle_project_{uuid.uuid4().hex}", path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
@@ -125,7 +126,7 @@ def _plugin_findings(cfg: dict[str, Any], base: Path) -> list[Finding]:
     metrics = cfg["evaluation"].get("custom_metrics", [])
     if module_rel and metrics:
         try:
-            module = _import_module(base / module_rel)
+            module = import_module_file(base / module_rel)
         except Exception as exc:  # noqa: BLE001 - any failure while importing project code
             return [Finding("E-PLG-001", f"custom_metrics_module {module_rel} failed to import: {exc!r}")]
         for m in metrics:
@@ -141,7 +142,7 @@ def _plugin_findings(cfg: dict[str, Any], base: Path) -> list[Finding]:
     plugin_features = [d for d in fe.get("derived_features", []) if d["operation"] == "plugin"]
     if plugin_features and fe.get("plugins_module"):
         try:
-            module = _import_module(base / fe["plugins_module"])
+            module = import_module_file(base / fe["plugins_module"])
         except Exception as exc:  # noqa: BLE001
             return findings + [Finding("E-PLG-005", f"plugins_module {fe['plugins_module']} failed to import: {exc!r}")]
         for d in plugin_features:

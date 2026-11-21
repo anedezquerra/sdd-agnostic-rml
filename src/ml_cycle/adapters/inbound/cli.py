@@ -1,7 +1,7 @@
 """Command-line adapter: argument handling, run lifecycle and exit codes (spec §2.1–2.5).
 
-This engine version implements the validate stage and run continuation (``--run-id``, FR-RUN-03).
-Later stages are entered (manifest entry, upstream hash checks) and then stop with E-INT-001
+This engine version implements the validate and train stages and run continuation (``--run-id``,
+FR-RUN-03). Other stages are entered (manifest entry, upstream hash checks) and then stop with E-INT-001
 naming the stage that is not implemented yet.
 """
 
@@ -19,7 +19,8 @@ from typing import Any
 
 import pandas as pd
 
-from ml_cycle.adapters.outbound.files import atomic_write_parquet, read_dataset, sha256_file
+from ml_cycle.adapters.inbound.train_stage import run_train_stage
+from ml_cycle.adapters.outbound.files import atomic_write_bytes, atomic_write_parquet, read_dataset, sha256_file
 from ml_cycle.adapters.outbound.run_store import RunStore, check_manifest_version, new_manifest, verified_artifacts
 from ml_cycle.core.use_cases.validate import run_validate
 from ml_cycle.shared.config.loader import LoadedConfig, load_config
@@ -73,8 +74,12 @@ class _Writer:
 
     def write_frame(self, kind: str, name: str, frame: pd.DataFrame) -> None:
         path = self.directory / f"{self.run_id}-{name}.parquet"
-        atomic_write_parquet(path, frame)
-        self.entry.setdefault("artifacts", []).append({"kind": kind, "path": str(path), "sha256": sha256_file(path)})
+        digest = atomic_write_parquet(path, frame)
+        self.entry.setdefault("artifacts", []).append({"kind": kind, "path": str(path), "sha256": digest})
+
+    def write_text(self, kind: str, path: Path, text: str) -> None:
+        digest = atomic_write_bytes(path, text.encode("utf-8"))
+        self.entry.setdefault("artifacts", []).append({"kind": kind, "path": str(path), "sha256": digest})
 
 
 def _usage_failure(log: DailyLog, message: str) -> int:
@@ -258,8 +263,14 @@ def _stage_not_implemented(ctx: _StageContext) -> None:
     raise NotImplementedError(f"stage {ctx.stage} is not implemented in this engine version")
 
 
+def _stage_train(ctx: _StageContext) -> None:
+    inputs = stage_inputs("train", ctx.manifest)
+    run_train_stage(ctx.loaded, ctx.manifest, ctx.entry, ctx.notices, ctx.log, inputs,
+                    _Writer(ctx.loaded.paths["temp_parquet_dir"], ctx.run_id, ctx.entry))
+
+
 STAGE_RUNNERS: dict[str, Callable[[_StageContext], None]] = {
-    "validate": _stage_validate, "eda": _stage_not_implemented, "train": _stage_not_implemented,
+    "validate": _stage_validate, "eda": _stage_not_implemented, "train": _stage_train,
     "evaluate": _stage_not_implemented, "predict": _stage_not_implemented,
 }
 

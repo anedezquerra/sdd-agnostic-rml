@@ -51,6 +51,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `pyproject.toml` declares runtime dependencies and the build system; `.gitignore` ignores root-level pipeline outputs.
 
 ### Implementation (`src/`)
+- **`train` stage** (FR-MOD-02…07, FR-FE-01…06, FR-EVL-02/04, ADR-001, ADR-009):
+  - Every model pipeline is `DerivedFeatures → FeatureBuilder → estimator`. `DerivedFeatures` covers all 14 catalogue operations and plugin transformers, with the plugin output and determinism checks (`E-FE-001`, `E-FE-002`). `FeatureBuilder` builds a `ColumnTransformer` from the training rows of each fit: per-feature imputers, scalers and encoders (one-hot, ordinal, target, frequency, rare-category grouping), datetime parts, `<feature>__missing` indicators, constant-feature dropping (`W-TRN-005`) and winsorizing.
+  - Preprocessing is fitted once per fold and shared by all models. The naive reference, baseline and candidates (single, voting, stacking) are scored on identical folds or the validation set. Time-series CV uses expanding windows. Fit failures and non-finite predictions give `W-TRN-001`, or `E-TRN-001` for the baseline.
+  - The metrics follow `metric-definitions.md` exactly, with weights and undefined cases. An undefined selection metric is `E-TRN-002`; a failing custom selection metric is `E-PLG-004`; other undefined metrics give `W-EVL-006` / `W-PLG-001`.
+  - Optuna tuning uses a seeded sampler, a pruner and the timeout (`I-TRN-001`). Tuned parameters carry into ensembles.
+  - Ranking and promotion follow the rubric (ties, inclusive threshold, undefined lift), with `W-TRN-003` and `W-TRN-004`.
+  - The models are refitted on Train+Val, and the plugin joblib round trip is checked (`E-FE-003`).
+  - Outputs: `cv-metrics.parquet`, joblib bundles (schema 1.1, embedded plugin source) with `.sha256` sidecars, the training report and the manifest `promotion` block.
+  - The Test partition is never read.
+  - `paths.hitl_overrides` is not supported yet and stops the stage with `E-INT-001`.
 - Run continuation (`--run-id`, FR-RUN-02…04, FR-VER-03): the run is resolved before any work: manifest schema version (`E-RUN-007`), lock (`E-RUN-004` / `W-RUN-001`), base config hash (`E-RUN-003`), completed or skipped target stage (`E-RUN-001`), prerequisite stage and malformed or unknown run IDs (`E-RUN-002`). A resolution failure leaves the run untouched. Failed stages can be retried. Continuing `train` records a missing `eda` as `skipped`. Only invocation notices (`W-CLI-001`, `W-RUN-001`) carry into the continued stage.
 - New and continued runs share one stage executor. Each stage now gets a manifest entry before it runs. Entering `eda`, `train` or `evaluate` verifies the SHA-256 of its upstream artifacts (`E-RUN-006`, naming each artifact). The Test partition is read only by `evaluate`, or by `eda` with `include_test_rows`. Unimplemented stages are now recorded as `failed` with `E-INT-001` instead of being left out of the manifest.
 - Engine 0.1.0 implements the `validate` stage end to end: CLI with exit codes and stage precedence, configuration loading (YAML 1.2, schema with readable key paths, every data-free rule shared with `make spec-lint`, plugin imports, estimator parameter introspection, writable outputs), UTC run IDs, manifest, run lock, JSON Lines log, atomic artifacts, ingestion (FR-ING-01…09) and partitioning (FR-MOD-01). Later stages stop with `E-INT-001`.
@@ -62,6 +72,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Added the reference configuration and HITL overrides fixtures; made `bad_leakage_config.yaml` a complete configuration whose only defect is the leakage rule.
 - Added the reference custom-metric plugin fixture and the specification contract tests.
 - Added the reference feature-plugin fixture (`GroupDeviation`).
+- Bound 51 train-stage scenarios in `tests/acceptance/test_train_scenarios.py`. The harness now records training results, file reads and feature-plugin calls during runs, and picks edited rows deterministically. Three scenarios are left unbound pending specification fixes (see that module's docstring). Added unit tests for the metric worked example, the rubric examples, derived operations and outlier bounds.
 - Bound 6 more scenarios (9 cases) for run continuation and tampered partitions, with run-alias step definitions. Added `tests/integration/test_run_continuation.py` for the resolution guards whose scenarios also need `train` to succeed.
 - Added the synthetic-data generator, pytest-bdd step definitions (153 validate-stage acceptance cases passing), an integration test of a real validate run and generator unit tests.
 - Running the scenarios exposed and fixed two specification bugs: a stale contract version in `config-validation.feature` and an `E-CFG-014` scenario that left derived features in place.
