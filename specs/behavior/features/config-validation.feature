@@ -201,6 +201,7 @@ Feature: Configuration validation
   Scenario: Omitted options take the documented defaults
     Given the configuration key "variables[sensor_temp_c].imputation" is removed
     And the column "sensor_temp_c" has missing values in the training rows
+    And the configuration key "hyperparameter_tuning.enabled" is set to false
     When the pipeline runs with stage "train"
     Then the fitted imputer for "sensor_temp_c" uses the median
 
@@ -287,6 +288,7 @@ Feature: Configuration validation
 
   @FR-CFG-05
   Scenario: Registry determinism settings are applied
+    Given the configuration key "hyperparameter_tuning.enabled" is set to false
     When the pipeline runs with stage "train"
     Then the fitted "lightgbm_reg" estimator has deterministic=True and force_row_wise=True
     And every fitted estimator with a seed parameter has random_state 42

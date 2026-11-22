@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Versioning and compatibility policy (ADR-008; FR-VER-01…03; `W-CFG-002`, `E-PRD-006`, `E-RUN-007`).
   - Error catalogue grows to 99 codes.
 
+- Hyperparameter tuning is disabled in the Background of every feature that trains models but does not test tuning (as `model-training.feature` already did); `config-validation.feature` disables it in its two train scenarios, and `hitl-overrides.feature` and `reproducibility.feature` are unchanged. Tuning was 80% of each train run; the acceptance suite now takes about 37 min.
 - Fixed three train-stage scenarios that contradicted the specification: "Stateless operations follow their definitions" and "Invalid derived values are counted" now give their `near_target`-derived feature its own `allow_near_target_in_training` opt-in (FR-FE-03); the latter writes its zeros into Train+Val rows through a new catalogue step, and FR-FE-02 now says `W-FE-001` counts the rows each stage computes (Train+Val in `train`). "Too few rows for the requested folds fails clearly" asks for 10 folds, which 8 rows cannot fill (E-PRT-001).
 - Step catalogue (`specs/behavior/features/steps.md`): every concrete step matches exactly one of 391 typed patterns; feature files rewritten to it, and setup-order defects fixed along the way (runs created before configuration or data changes in `evaluation.feature` and `prediction.feature`; HITL path set after run creation; leakage scenario using a `string` feature that the type rules forbid; a fixture value that also violated the schema).
 - Requirement tags moved from features to scenarios; every requirement is tagged on at least one scenario and every error code is positively asserted (new `W-PRT-001` scenario).
@@ -44,7 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - FR-HITL-01 and ADR-006 state that the overrides path is fixed at run creation; `E-CFG-002` and `E-ING-001` now reference SEC-06 and SEC-09.
 
 ### Tooling
-- `make test-acceptance` runs the scenarios in parallel (pytest-xdist, `PYTEST_WORKERS=auto`), and `tests/conftest.py` limits native thread pools to one thread per process (single-threaded train runs on the small test datasets are faster: 300 s against 385 s). The acceptance suite takes about 2 h 15 min instead of about 6.5 h; tuning is 80% of each train run.
+- `make test-acceptance` runs the scenarios in parallel (pytest-xdist, `PYTEST_WORKERS=auto`), and `tests/conftest.py` limits native thread pools to one thread per process (single-threaded train runs on the small test datasets are faster: 300 s against 385 s). The acceptance suite takes about 2 h 15 min instead of about 6.5 h.
 - `make spec-lint` replaces the partial reference checks with the data-free rule oracle (`tools/validators/config_semantics.py`) and adds step-catalogue, invalid-fixture, scenario-level traceability and code-assertion checks (15 checks); `make fixtures` regenerates the invalid fixtures.
 - `make spec-lint` gains a derived-feature check (14 checks); contract tests now total 69, including the reference plugins run against their contracts.
 - `make spec-diff` runs `tools/validators/spec_diff.py`, which fails on schema changes without the required version bump; CI runs it against the pull request's base branch.

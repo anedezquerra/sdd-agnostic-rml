@@ -8,6 +8,7 @@ Feature: Feature engineering with derived features and plugins
 
   Background:
     Given the reference configuration "tests/fixtures/valid/pipeline_config.yaml"
+    And the configuration key "hyperparameter_tuning.enabled" is set to false
     And the synthetic regression dataset
 
   @FR-FE-01 @FR-FE-02

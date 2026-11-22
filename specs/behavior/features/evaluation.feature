@@ -8,6 +8,7 @@ Feature: Evaluation, custom metrics and residual diagnostics
 
   Background:
     Given the reference configuration "tests/fixtures/valid/pipeline_config.yaml"
+    And the configuration key "hyperparameter_tuning.enabled" is set to false
     And the synthetic regression dataset
     And the custom metrics module "plugins/custom_metrics.py" defines "asymmetric_underprediction_penalty"
 

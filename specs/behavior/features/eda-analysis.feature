@@ -7,6 +7,7 @@ Feature: Analytic EDA
 
   Background:
     Given the reference configuration "tests/fixtures/valid/pipeline_config.yaml"
+    And the configuration key "hyperparameter_tuning.enabled" is set to false
     And the synthetic regression dataset with 1000 rows
 
   @FR-EDA-01

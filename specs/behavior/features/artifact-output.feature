@@ -6,6 +6,7 @@ Feature: Artifact naming, logging and bundle structure
 
   Background:
     Given the reference configuration "tests/fixtures/valid/pipeline_config.yaml"
+    And the configuration key "hyperparameter_tuning.enabled" is set to false
     And the synthetic regression dataset
 
   @FR-RUN-01

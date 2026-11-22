@@ -6,6 +6,7 @@ Feature: Batch inference with a persisted bundle
 
   Background:
     Given the reference configuration "tests/fixtures/valid/pipeline_config.yaml"
+    And the configuration key "hyperparameter_tuning.enabled" is set to false
     And the synthetic regression dataset
     And the pipeline ran with stage "train" and created run "R1"
     And an inference dataset of 200 rows without the target column

@@ -5,6 +5,7 @@ Feature: Security requirements
 
   Background:
     Given the reference configuration "tests/fixtures/valid/pipeline_config.yaml"
+    And the configuration key "hyperparameter_tuning.enabled" is set to false
     And the synthetic regression dataset
 
   @SEC-01
