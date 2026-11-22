@@ -198,6 +198,34 @@ def _output_dir_findings(paths: dict[str, Path]) -> list[Finding]:
     return findings
 
 
+def structural_findings(cfg: Any) -> list[Finding]:
+    """Schema violations of a configuration mapping; defaults are applied when there are none."""
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+    findings = _schema_findings(cfg, schema)
+    if not findings:
+        _apply_defaults(cfg, schema, schema["$defs"])
+    return findings
+
+
+def semantic_check(loaded: LoadedConfig) -> None:
+    """Run every data-free rule on ``loaded.cfg``; collect notices and raise all errors together."""
+    cfg, base = loaded.cfg, loaded.base
+    findings: list[Finding] = []
+    for line in config_semantics(cfg, base, GENERATED):
+        code, _, message = line.partition(": ")
+        if code.startswith("E-"):
+            findings.append(Finding(code, message))
+        else:
+            loaded.notices.add(code, message)
+    if not any(f.code.startswith(("E-PLG", "E-SEC")) for f in findings):
+        findings += _plugin_findings(cfg, base)
+    findings += _estimator_param_findings(cfg)
+    loaded.paths = {k: (base / v) for k, v in cfg["paths"].items()}
+    findings += _output_dir_findings(loaded.paths)
+    if findings:
+        raise PipelineError(findings)
+
+
 def load_config(path: Path) -> LoadedConfig:
     """Load and fully validate a configuration; raise PipelineError with every violation found."""
     if not path.is_file():
@@ -213,21 +241,7 @@ def load_config(path: Path) -> LoadedConfig:
     _apply_defaults(cfg, schema, schema["$defs"])
     base = path.resolve().parent
     loaded = LoadedConfig(cfg=cfg, path=path.resolve(), base=base, sha256=hashlib.sha256(raw).hexdigest())
-
-    findings: list[Finding] = []
-    for line in config_semantics(cfg, base, GENERATED):
-        code, _, message = line.partition(": ")
-        if code.startswith("E-"):
-            findings.append(Finding(code, message))
-        else:
-            loaded.notices.add(code, message)
-    if not any(f.code.startswith(("E-PLG", "E-SEC")) for f in findings):
-        findings += _plugin_findings(cfg, base)
-    findings += _estimator_param_findings(cfg)
-    loaded.paths = {k: (base / v) for k, v in cfg["paths"].items()}
-    findings += _output_dir_findings(loaded.paths)
-    if findings:
-        raise PipelineError(findings)
+    semantic_check(loaded)
     for key in ("custom_metrics_module",):
         rel = cfg["paths"].get(key)
         loaded.module_hashes[key] = hashlib.sha256((base / rel).read_bytes()).hexdigest() if rel else None

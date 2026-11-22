@@ -168,7 +168,7 @@ Feature: Configuration validation
     Given the configuration key "project.config_version" is set to "<version>"
     When the pipeline runs with stage "validate"
     Then the pipeline fails with error "E-CFG-015"
-    And the error message names "2.4"
+    And the error message names "2.5"
 
     Examples:
       | version |

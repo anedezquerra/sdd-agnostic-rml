@@ -27,6 +27,7 @@ from ml_cycle.core.domain.estimators import ModelFactory, load_registry
 from ml_cycle.core.domain.metrics import metric_suite
 from ml_cycle.core.domain.profiles import training_profile
 from ml_cycle.core.use_cases.train import Persisted, Trainer, TrainingResult
+from ml_cycle.shared.config.hitl import apply_overrides
 from ml_cycle.shared.config.loader import GENERATED, LoadedConfig, import_module_file
 from ml_cycle.shared.errors import Finding, Notices
 from ml_cycle.shared.telemetry import DailyLog
@@ -45,9 +46,14 @@ def _version(package: str) -> str | None:
 def run_train_stage(loaded: LoadedConfig, manifest: dict[str, Any], entry: dict[str, Any], notices: Notices,
                     log: DailyLog, inputs: list[dict[str, Any]], writer: Any) -> TrainingResult:
     """Train, then persist cv metrics, bundles and the training report; record the promotion decision."""
-    cfg, run_id = loaded.cfg, manifest["run_id"]
-    if cfg["paths"].get("hitl_overrides"):
-        raise NotImplementedError("HITL overrides (paths.hitl_overrides) are not implemented in this engine version")
+    run_id = manifest["run_id"]
+    if loaded.cfg["paths"].get("hitl_overrides"):  # read now, not earlier (FR-HITL-01)
+        applied = apply_overrides(loaded)
+        loaded = applied.loaded
+        manifest["hitl"] = applied.manifest_block()
+        for finding in applied.notices:
+            notices.add(finding.code, finding.message, **finding.context)
+    cfg = loaded.cfg
     frames = {a["kind"]: pd.read_parquet(a["path"]) for a in inputs}
     plugin_entries: list[dict[str, Any]] = []
     plugin_module = None
@@ -129,7 +135,7 @@ def _bundle(loaded: LoadedConfig, manifest: dict[str, Any], trainer: Trainer, re
         "metadata": {
             "run_id": manifest["run_id"], "model_name": model.name, "role": model.role,
             "timestamp": datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
-            "config_snapshot": cfg, "hitl_overrides_sha256": None,
+            "config_snapshot": cfg, "hitl_overrides_sha256": (manifest.get("hitl") or {}).get("overrides_sha256"),
             "dataset_sha256": manifest.get("dataset_sha256"), "target": setup.target,
             "target_range": result.target_range, "engine_version": __version__,
             "library_versions": library_versions,
@@ -140,6 +146,11 @@ def _bundle(loaded: LoadedConfig, manifest: dict[str, Any], trainer: Trainer, re
         },
         "plugins": plugins,
     }
+
+
+def _shown(value: Any) -> str:
+    """A configuration value as YAML would show it."""
+    return "null" if value is None else str(value).lower() if isinstance(value, bool) else str(value)
 
 
 def _outputs(spec: dict[str, Any]) -> list[tuple[str, str]]:
@@ -158,7 +169,7 @@ def training_report(loaded: LoadedConfig, manifest: dict[str, Any], result: Trai
         ("Generated (UTC)", datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")),
         ("Engine version", __version__), ("Config version", str(cfg["project"]["config_version"])),
         ("Config SHA-256", manifest["config_sha256"]), ("Dataset SHA-256", manifest.get("dataset_sha256") or "n/a"),
-        ("HITL overrides SHA-256", "none"), ("Rows used", reports.count(result.rows_used)),
+        ("HITL overrides SHA-256", (manifest.get("hitl") or {}).get("overrides_sha256") or "none"), ("Rows used", reports.count(result.rows_used)),
     ])]
     champion_role = "baseline" if p["champion"] == cfg["modeling"]["baseline"]["name"] else "candidate"
     if p["top_candidate"] is None:
@@ -179,7 +190,10 @@ def training_report(loaded: LoadedConfig, manifest: dict[str, Any], result: Trai
         [r"Threshold (min\_baseline\_lift\_pct)", reports.pct(p["min_baseline_lift_pct"])],
         ["Naive reference score", fmt(p["naive_score"])],
     ]) + "\n\n" + sentence)
-    sections.append("## 2. HITL Overrides\n\nNo HITL overrides were applied.")
+    applied = (manifest.get("hitl") or {}).get("applied")
+    sections.append("## 2. HITL Overrides\n\n" + (reports.table(["Key", "Before", "After"], [
+        [esc(c["key"]), esc(_shown(c["before"])), esc(_shown(c["after"]))] for c in applied])
+        if applied else "No HITL overrides were applied."))
     part = cfg["partitioning"]
     cv = part.get("cv_strategy", {})
     split_rows = [[("validation" if s.label is None else f"fold {s.label}"), reports.count(len(s.train_rows)),

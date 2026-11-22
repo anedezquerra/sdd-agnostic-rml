@@ -1,7 +1,7 @@
 # Software Requirements & Architecture Specification: Dataset-Agnostic Regression ML Lifecycle
 
-**Document Version:** 2.4 (adds the feature-engineering extension point: declarative derived features and plugin transformers)  
-**Configuration Contract Version:** `2.4` (`project.config_version`; compatibility rules in §2.6)  
+**Document Version:** 2.5 (adds `exclude_from_training` on variables and derived features, the key HITL overrides use to remove a feature)  
+**Configuration Contract Version:** `2.5` (`project.config_version`; compatibility rules in §2.6)  
 **Target Domain:** Tabular Supervised Regression (Dataset- & Algorithm-Agnostic)  
 **Primary Paradigm:** Configuration-Driven, Contract-First, Leakage-Safe ML Pipeline  
 
@@ -113,7 +113,7 @@ Every run requires a YAML configuration. Its structure is defined by `specs/data
 
 ```yaml
 project:
-  config_version: "2.4" # Configuration contract version (E-CFG-015 if unsupported)
+  config_version: "2.5" # Configuration contract version (E-CFG-015 if unsupported)
   name: "agnostic_regression_cycle"
   description: "End-to-end regression pipeline specification"
   random_state: 42
@@ -434,6 +434,7 @@ prediction:
   * Any `independent` variable marked `acquisition_time: near_target` is a hard error (`E-LEAK-001`) unless `allow_near_target_in_training: true` is explicitly declared. When allowed, it is included in $X$ and raises `W-LEAK-001`.
   * Every `I-LEAK-*` / `W-LEAK-*` notice is listed in a dedicated **Leakage Audit Warning** block inside **all** Markdown reports (EDA, training, evaluation) and the inference audit.
   * Derived features inherit the latest acquisition time of their inputs and follow the same rules; a derived feature whose inputs include the target or an `after_target` variable is `E-LEAK-002` (FR-FE-03).
+  * `exclude_from_training: true` on a variable or derived feature removes it from $X$; it is usually set through HITL overrides (FR-HITL-02) and has no effect on variables that are not features.
   * After stripping and exclusions, at least one feature (declared or derived) must remain in $X$ (`E-CFG-014`).
 * **FR-ING-03 (Range Enforcement):** Variables with `min_value` and/or `max_value` defined shall be audited after sentinel normalization and before imputation. Out-of-range counts and percentages are logged per variable, and records are handled strictly according to `out_of_range_action` (`report_only`, `coerce_to_nan`, `clip_to_bounds`, or `drop_row`). Semantics per action: `specs/behavior/matrices/out-of-range-actions.csv`.
 * **FR-ING-04 (Type Coercion):** Values are coerced to the declared type; anything that cannot be parsed becomes missing and is counted (`W-ING-003`):

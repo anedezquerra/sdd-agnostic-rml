@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Specifications (`specs/`)
+- Lifecycle specification 2.5 (configuration contract `2.5`, additive): optional `exclude_from_training` on variables and derived features. FR-HITL-02 and FR-FE-05 let overrides exclude a feature, but the base schema had no such key, so the merged configuration failed with `E-CFG-002`. Fixtures and the `E-CFG-015` scenario now use 2.5.
 - Initialized Spec-Driven Development directory hierarchy and governance templates.
 - Lifecycle specification 2.1: run identity and manifest (§2.3), HITL overrides (§2.4), CLI stage precedence and exit codes (§2.2), primary-key integrity (`strict_pk`), general champion promotion rule (both metric directions, ties, zero baseline), configurable bootstrap, custom-metric failure policy, inference contract (§8.3), security requirements (§9.3) and a specification index (§9.4).
 - Completed `pipeline_config.schema.json`; added `hitl_overrides.schema.json` and `run_manifest.schema.json`.
@@ -54,6 +55,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `pyproject.toml` declares runtime dependencies and the build system; `.gitignore` ignores root-level pipeline outputs.
 
 ### Implementation (`src/`)
+- **HITL overrides** (FR-HITL-01…03, ADR-006): `train` reads `paths.hitl_overrides` when it starts. A missing, unparseable or empty file is `E-HITL-001`. Any key outside the allow-list, or an invalid value, is `E-HITL-002`, naming each key as `variables[name].field`. Variables, derived features and candidates are matched by name (`E-HITL-003`). The merged configuration is re-validated with the full rule set (including `E-CFG-014`, which now counts excluded features), and only new notices are added to the stage. Applied overrides are recorded as key / before / after rows in the manifest `hitl` block and the training report, and the bundle freezes the merged configuration and the overrides SHA-256.
 - **`train` stage** (FR-MOD-02…07, FR-FE-01…06, FR-EVL-02/04, ADR-001, ADR-009):
   - Every model pipeline is `DerivedFeatures → FeatureBuilder → estimator`. `DerivedFeatures` covers all 14 catalogue operations and plugin transformers, with the plugin output and determinism checks (`E-FE-001`, `E-FE-002`). `FeatureBuilder` builds a `ColumnTransformer` from the training rows of each fit: per-feature imputers, scalers and encoders (one-hot, ordinal, target, frequency, rare-category grouping), datetime parts, `<feature>__missing` indicators, constant-feature dropping (`W-TRN-005`) and winsorizing.
   - Preprocessing is fitted once per fold and shared by all models. The naive reference, baseline and candidates (single, voting, stacking) are scored on identical folds or the validation set. Time-series CV uses expanding windows. Fit failures and non-finite predictions give `W-TRN-001`, or `E-TRN-001` for the baseline.
@@ -63,7 +65,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - The models are refitted on Train+Val, and the plugin joblib round trip is checked (`E-FE-003`).
   - Outputs: `cv-metrics.parquet`, joblib bundles (schema 1.1, embedded plugin source) with `.sha256` sidecars, the training report and the manifest `promotion` block.
   - The Test partition is never read.
-  - `paths.hitl_overrides` is not supported yet and stops the stage with `E-INT-001`.
 - Run continuation (`--run-id`, FR-RUN-02…04, FR-VER-03): the run is resolved before any work: manifest schema version (`E-RUN-007`), lock (`E-RUN-004` / `W-RUN-001`), base config hash (`E-RUN-003`), completed or skipped target stage (`E-RUN-001`), prerequisite stage and malformed or unknown run IDs (`E-RUN-002`). A resolution failure leaves the run untouched. Failed stages can be retried. Continuing `train` records a missing `eda` as `skipped`. Only invocation notices (`W-CLI-001`, `W-RUN-001`) carry into the continued stage.
 - New and continued runs share one stage executor. Each stage now gets a manifest entry before it runs. Entering `eda`, `train` or `evaluate` verifies the SHA-256 of its upstream artifacts (`E-RUN-006`, naming each artifact). The Test partition is read only by `evaluate`, or by `eda` with `include_test_rows`. Unimplemented stages are now recorded as `failed` with `E-INT-001` instead of being left out of the manifest.
 - Engine 0.1.0 implements the `validate` stage end to end: CLI with exit codes and stage precedence, configuration loading (YAML 1.2, schema with readable key paths, every data-free rule shared with `make spec-lint`, plugin imports, estimator parameter introspection, writable outputs), UTC run IDs, manifest, run lock, JSON Lines log, atomic artifacts, ingestion (FR-ING-01…09) and partitioning (FR-MOD-01). Later stages stop with `E-INT-001`.
@@ -72,6 +73,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Moved the layout into the `ml_cycle` package (`src/ml_cycle/`) and renamed `use-cases` to `use_cases` (ADR-004).
 
 ### Tests (`tests/`)
+- Added `tests/integration/test_hitl_overrides.py` (22 tests) covering every `hitl-overrides.feature` scenario through a validate run continued by `train`. The scenarios themselves start from a completed `eda` stage and are bound when it lands.
 - Added the reference configuration and HITL overrides fixtures; made `bad_leakage_config.yaml` a complete configuration whose only defect is the leakage rule.
 - Added the reference custom-metric plugin fixture and the specification contract tests.
 - Added the reference feature-plugin fixture (`GroupDeviation`).

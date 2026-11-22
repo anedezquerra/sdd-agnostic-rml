@@ -6,7 +6,7 @@
 # Parsed as YAML 1.2 with duplicate keys rejected (ADR-003).
 
 project:
-  config_version: "2.4" # Configuration contract version (E-CFG-015 if unsupported)
+  config_version: "2.5" # Configuration contract version (E-CFG-015 if unsupported)
   name: "agnostic_regression_cycle"
   description: "End-to-end regression pipeline specification"
   random_state: 42

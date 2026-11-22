@@ -1010,6 +1010,10 @@
           "type": "boolean",
           "default": false
         },
+        "exclude_from_training": {
+          "type": "boolean",
+          "description": "true removes this feature from X (FR-ING-02); usually set through HITL overrides (FR-HITL-02). No effect on variables that are not features. Added in contract 2.5."
+        },
         "extract_features": {
           "type": "array",
           "uniqueItems": true,
@@ -1437,6 +1441,10 @@
         "allow_near_target_in_training": {
           "type": "boolean",
           "default": false
+        },
+        "exclude_from_training": {
+          "type": "boolean",
+          "description": "true removes this feature from X (FR-ING-02); usually set through HITL overrides (FR-HITL-02). No effect on variables that are not features. Added in contract 2.5."
         },
         "imputation": {
           "enum": [

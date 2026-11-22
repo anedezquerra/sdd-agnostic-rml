@@ -234,8 +234,11 @@ def config_semantics(cfg: dict[str, Any], base: Path, root: Path) -> list[str]:
     out += _feature_engineering(cfg, base, root, by_name)
 
     # at least one feature
-    features = [v for v in variables if v["dependency"] == "independent" and v["acquisition_time"] != "after_target"]
-    if not features and not cfg.get("feature_engineering", {}).get("derived_features"):
+    features = [v for v in variables if v["dependency"] == "independent" and v["acquisition_time"] != "after_target"
+                and not v.get("exclude_from_training")]
+    derived = [d for d in (cfg.get("feature_engineering") or {}).get("derived_features", [])
+               if not d.get("exclude_from_training")]
+    if not features and not derived:
         add("E-CFG-014", "no feature remains in X")
     return out
 
