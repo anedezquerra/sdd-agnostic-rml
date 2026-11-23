@@ -121,6 +121,36 @@ def _findings(result: EdaResult) -> list[str]:
     return found[:3] or ["No notable findings."]
 
 
+RARE_LABELS_SHOWN = 10
+
+
+def _rare_categories(cfg: dict[str, Any], frame: pd.DataFrame) -> list[list[str]]:
+    """Rows of the rare-category table: categorical variables with labels below rare_category_min_freq.
+
+    Labels are data-derived, so they are escaped (SEC-08); at most RARE_LABELS_SHOWN are listed per variable.
+    """
+    rows = []
+    for var in cfg["variables"]:
+        threshold = var.get("rare_category_min_freq") or 0.0
+        if var.get("type") != "categorical" or not threshold or var["name"] not in frame.columns:
+            continue
+        shares = frame[var["name"]].dropna().astype(str).value_counts(normalize=True, sort=False)
+        rare = sorted(shares[shares < threshold].index)
+        if rare:
+            shown = ", ".join(reports.escape(label) for label in rare[:RARE_LABELS_SHOWN])
+            more = f" and {len(rare) - RARE_LABELS_SHOWN} more" if len(rare) > RARE_LABELS_SHOWN else ""
+            rows.append([reports.escape(var["name"]), reports.count(len(rare)), shown + more,
+                         "grouped as rare in training" if var.get("encoding", "onehot") == "onehot" else "none"])
+    return rows
+
+
+def _rare_table(cfg: dict[str, Any], frame: pd.DataFrame) -> str:
+    rows = _rare_categories(cfg, frame)
+    if not rows:
+        return ""
+    return "\n\n" + reports.table(["Variable", "Rare categories", "Labels", "Training action"], rows)
+
+
 def eda_report(loaded: LoadedConfig, manifest: dict[str, Any], result: EdaResult, notices: Notices,
                quality: dict[str, Any] | None, partitions: list[str], figures: dict[str, Path]) -> str:
     cfg, esc, count, pct = loaded.cfg, reports.escape, reports.count, reports.pct
@@ -162,7 +192,8 @@ def eda_report(loaded: LoadedConfig, manifest: dict[str, Any], result: EdaResult
         "validate stage; out-of-range counts cover the analysed rows, before the action was applied.\n\n"
         + reports.table(["Variable", "Sentinels", "Unparseable", "Infinite", "Undeclared categories", "Out of range",
                          "Out-of-range action"], quality_rows) + "\n\n" + dataset
-        if quality else "The validate stage recorded no data-quality counts for these partitions."))
+        if quality else "The validate stage recorded no data-quality counts for these partitions.")
+        + _rare_table(cfg, result.frame))
 
     triage = s.sort_values("missing_pct", ascending=False, kind="stable")
     sections.append("## 3. Missingness Triage\n\n" + reports.table(

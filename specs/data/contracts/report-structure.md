@@ -15,7 +15,7 @@ The three Markdown reports (FR-RPT-01) have fixed sections, in a fixed order, wi
 
 ## EDA report (`<run_id>-eda-report.md`)
 1. `## 1. Summary`: partitions analysed, row and variable counts, the three most important findings.
-2. `## 2. Data Quality`: per-variable counts of sentinels, unparseable, infinite, undeclared-category and out-of-range values and the action taken; duplicate and primary-key results.
+2. `## 2. Data Quality`: per-variable counts of sentinels, unparseable, infinite, undeclared-category and out-of-range values and the action taken; duplicate and primary-key results; for each categorical variable with labels below `rare_category_min_freq` in the analysed rows, a row `Variable`, `Rare categories`, `Labels` (at most 10, escaped) and `Training action`.
 3. `## 3. Missingness Triage`: table `Variable`, `Missing`, `Missing %`, `Recommendation`, sorted by `Missing %` descending.
 4. `## 4. Outliers`: table `Variable`, `Composite outliers`, `Outlier %`, `Training action`.
 5. `## 5. Target Diagnostics`: skewness, excess kurtosis, zero inflation, normality test and p-value, quantile-bin shares, transform recommendation if any.

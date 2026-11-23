@@ -21,6 +21,7 @@ import pandas as pd
 
 from ml_cycle import __version__
 from ml_cycle.adapters.outbound import reports
+from ml_cycle.adapters.outbound.bundles import BUNDLE_SCHEMA_VERSION
 from ml_cycle.adapters.outbound.files import atomic_write_bytes
 from ml_cycle.adapters.outbound.plugins import register_file
 from ml_cycle.core.domain.estimators import ModelFactory, load_registry
@@ -32,7 +33,6 @@ from ml_cycle.shared.config.loader import GENERATED, LoadedConfig, import_module
 from ml_cycle.shared.errors import Finding, Notices
 from ml_cycle.shared.telemetry import DailyLog
 
-BUNDLE_SCHEMA_VERSION = "1.1"
 LIBRARIES = ("scikit-learn", "numpy", "pandas", "joblib")
 
 

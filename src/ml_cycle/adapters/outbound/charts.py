@@ -26,6 +26,74 @@ ROLLING_POINTS = 50  # rolling_trend window: rows / 50, at least 1
 
 def render(plan: ChartPlan, frame: pd.DataFrame, layout: dict[str, Any], correlation_method: str) -> bytes:
     """The chart as bytes in ``layout.format``."""
+    return _save(lambda fig, palette: _DRAW[plan.plot_type](fig, plan, frame, palette, correlation_method), layout)
+
+
+# ---------------------------------------------------------------------- evaluation diagnostics (FR-EVL-03)
+DIAGNOSTICS = {  # report sub-heading -> chart slug, in the order of FR-EVL-03
+    "Actual vs. Predicted": "actual-vs-predicted",
+    "Residuals vs. Predicted": "residuals-vs-predicted",
+    "Residual Distribution & Q-Q Plot": "residual-distribution-qq",
+    "Error Boxplot by Target Decile": "error-boxplot-by-target-decile",
+}
+
+
+def render_diagnostic(slug: str, rows: pd.DataFrame, layout: dict[str, Any]) -> bytes:
+    """One mandatory diagnostic plot of the champion's test residuals (columns of test-residuals-schema.md)."""
+    return _save(lambda fig, palette: _DIAGNOSTIC[slug](fig, rows, palette), layout)
+
+
+def _actual_vs_predicted(fig: Any, rows: pd.DataFrame, palette: Any) -> None:
+    ax = fig.add_subplot(1, 1, 1)
+    ax.scatter(rows["y_pred"], rows["y_true"], s=12, alpha=0.6, color=palette[0])
+    low = float(min(rows["y_true"].min(), rows["y_pred"].min()))
+    high = float(max(rows["y_true"].max(), rows["y_pred"].max()))
+    ax.plot([low, high], [low, high], color=palette[-1], linewidth=1, label="y = x")
+    ax.set_xlabel("Predicted")
+    ax.set_ylabel("Actual")
+    ax.legend()
+
+
+def _residuals_vs_predicted(fig: Any, rows: pd.DataFrame, palette: Any) -> None:
+    ax = fig.add_subplot(1, 1, 1)
+    ax.scatter(rows["y_pred"], rows["residual"], s=12, alpha=0.6, color=palette[0])
+    ax.axhline(0.0, color=palette[-1], linewidth=1)
+    ax.set_xlabel("Predicted")
+    ax.set_ylabel("Residual (actual - predicted)")
+
+
+def _residual_distribution(fig: Any, rows: pd.DataFrame, palette: Any) -> None:
+    from scipy import stats
+
+    left, right = fig.add_subplot(1, 2, 1), fig.add_subplot(1, 2, 2)
+    residual = rows["residual"].astype(float)
+    sns.histplot(residual, kde=residual.nunique() > 1, ax=left, color=palette[0])
+    left.set_xlabel("Residual")
+    (theoretical, ordered), _ = stats.probplot(residual.to_numpy(), dist="norm")
+    right.scatter(theoretical, ordered, s=10, color=palette[0])
+    if residual.std() > 0:
+        slope, intercept = np.polyfit(theoretical, ordered, 1)
+        right.plot(theoretical, slope * np.asarray(theoretical) + intercept, color=palette[-1], linewidth=1)
+    right.set_xlabel("Theoretical normal quantiles")
+    right.set_ylabel("Ordered residuals")
+
+
+def _error_boxplot(fig: Any, rows: pd.DataFrame, palette: Any) -> None:
+    ax = fig.add_subplot(1, 1, 1)
+    sns.boxplot(x=rows["target_quantile_bin"].astype(int), y=rows["abs_error"].astype(float), ax=ax, color=palette[0])
+    ax.set_xlabel("Target quantile bin (Train+Val edges)")
+    ax.set_ylabel("Absolute error")
+
+
+_DIAGNOSTIC = {
+    "actual-vs-predicted": _actual_vs_predicted,
+    "residuals-vs-predicted": _residuals_vs_predicted,
+    "residual-distribution-qq": _residual_distribution,
+    "error-boxplot-by-target-decile": _error_boxplot,
+}
+
+
+def _save(draw: Any, layout: dict[str, Any]) -> bytes:
     fmt = layout.get("format", "png")
     size = (float(layout.get("width_inches", 10.0)), float(layout.get("height_inches", 6.0)))
     palette = sns.color_palette(layout.get("color_palette", "viridis"))
@@ -33,7 +101,7 @@ def render(plan: ChartPlan, frame: pd.DataFrame, layout: dict[str, Any], correla
             sns.axes_style(layout.get("style", "whitegrid")), sns.color_palette(palette):
         fig = plt.figure(figsize=size, dpi=float(layout.get("dpi", 300)))
         try:
-            _DRAW[plan.plot_type](fig, plan, frame, palette, correlation_method)
+            draw(fig, palette)
             fig.set_size_inches(*size)
             fig.tight_layout()
             buffer = io.BytesIO()

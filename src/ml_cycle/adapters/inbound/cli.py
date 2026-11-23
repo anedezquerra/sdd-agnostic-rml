@@ -1,8 +1,8 @@
 """Command-line adapter: argument handling, run lifecycle and exit codes (spec §2.1–2.5).
 
-This engine version implements the validate, eda and train stages and run continuation (``--run-id``,
-FR-RUN-03). Other stages are entered (manifest entry, upstream hash checks) and then stop with E-INT-001
-naming the stage that is not implemented yet.
+This engine version implements the validate, eda, train and evaluate stages and run continuation
+(``--run-id``, FR-RUN-03). The predict stage is entered and then stops with E-INT-001 naming it as not
+implemented yet.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from typing import Any
 import pandas as pd
 
 from ml_cycle.adapters.inbound.eda_stage import run_eda_stage
+from ml_cycle.adapters.inbound.evaluate_stage import run_evaluate_stage
 from ml_cycle.adapters.inbound.train_stage import run_train_stage
 from ml_cycle.adapters.outbound.files import atomic_write_bytes, atomic_write_parquet, read_dataset, sha256_file
 from ml_cycle.adapters.outbound.run_store import RunStore, check_manifest_version, new_manifest, verified_artifacts
@@ -249,13 +250,17 @@ def stage_inputs(stage: str, manifest: dict[str, Any]) -> list[dict[str, Any]]:
     """Verify and return the upstream artifacts a stage reads on entry (state machine, FR-RUN-02).
 
     The Test partition is read only by evaluate, or by eda when ``analytic_eda.include_test_rows`` is set.
+    Model bundles are not hash-checked here: evaluate loads them through the SEC-01 sidecar check first
+    (E-SEC-002) and compares them with the manifest afterwards.
     """
     if stage in ("eda", "train"):
         include_test = stage == "eda" and manifest["resolved_config"].get("analytic_eda", {}).get("include_test_rows")
         return verified_artifacts(manifest, "validate", ["train_split"] + (["test_split"] if include_test else []),
                                   optional=["val_split"])
     if stage == "evaluate":
-        return verified_artifacts(manifest, "validate", ["test_split"]) + verified_artifacts(manifest, "train", None)
+        bundles = [a for a in manifest["stages"].get("train", {}).get("artifacts", []) if a["kind"] == "model_bundle"]
+        return (verified_artifacts(manifest, "validate", ["test_split", "train_split"], optional=["val_split"])
+                + verified_artifacts(manifest, "train", ["cv_metrics"]) + bundles)
     return []
 
 
@@ -276,9 +281,15 @@ def _stage_train(ctx: _StageContext) -> None:
                     _Writer(ctx.loaded.paths["temp_parquet_dir"], ctx.run_id, ctx.entry))
 
 
+def _stage_evaluate(ctx: _StageContext) -> None:
+    inputs = stage_inputs("evaluate", ctx.manifest)
+    run_evaluate_stage(ctx.loaded, ctx.manifest, ctx.entry, ctx.notices, ctx.log, inputs,
+                       _Writer(ctx.loaded.paths["temp_parquet_dir"], ctx.run_id, ctx.entry))
+
+
 STAGE_RUNNERS: dict[str, Callable[[_StageContext], None]] = {
     "validate": _stage_validate, "eda": _stage_eda, "train": _stage_train,
-    "evaluate": _stage_not_implemented, "predict": _stage_not_implemented,
+    "evaluate": _stage_evaluate, "predict": _stage_not_implemented,
 }
 
 

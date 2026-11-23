@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Specifications (`specs/`)
+- `report-structure.md`: the EDA Data Quality section also lists rare categorical labels. SEC-08 requires a category label to appear escaped in the EDA report, but no section showed category labels.
 - Two EDA scenarios contradicted FR-VIS-02 and FR-EDA-03, which apply their row thresholds to the analysed rows (80% of the dataset). The large-data chart scenarios now use 70,000 rows instead of 60,000, so that Train+Val exceeds `max_plot_rows` = 50,000. The D'Agostino-Pearson example now uses 7,000 rows instead of 6,000, so that Train+Val exceeds 5,000.
 - Lifecycle specification 2.5 (configuration contract `2.5`, additive): optional `exclude_from_training` on variables and derived features. FR-HITL-02 and FR-FE-05 let overrides exclude a feature, but the base schema had no such key, so the merged configuration failed with `E-CFG-002`. Fixtures and the `E-CFG-015` scenario now use 2.5.
 - Initialized Spec-Driven Development directory hierarchy and governance templates.
@@ -56,6 +57,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `pyproject.toml` declares runtime dependencies and the build system; `.gitignore` ignores root-level pipeline outputs.
 
 ### Implementation (`src/`)
+- **Evaluate stage** (§7, FR-EVL-01…04, SEC-01, SEC-10, FR-VER-03):
+  - Bundles are loaded only after their `.sha256` sidecar matches (`E-PRD-001`, `E-SEC-002`). A probe unpickle reads the schema version (`E-PRD-006` outside ADR-008), then embedded plugin sources are registered after their own SHA-256 check, so edited plugin code never runs. The manifest hash is checked too (`E-RUN-006`).
+  - The configuration comes from the champion bundle's `config_snapshot`, so HITL overrides apply. Baseline and champion (or one `baseline_champion`) are scored on the refitted Train+Val rows, CV means and Test, with undefined metrics (`W-EVL-005`, `W-EVL-006`), MAPE zero targets (`W-EVL-001`) and custom-metric failures (`W-PLG-001`).
+  - Seeded percentile bootstrap intervals on the champion Test score, skipped below 30 rows (`W-EVL-004`); Test degradation against the selection score (`W-EVL-003`).
+  - Outputs: `<run_id>-test-residuals.parquet` (id columns, Train+Val quantile bins, extrapolation and composite-outlier flags), four diagnostic plots and `<run_id>-evaluation-report.md` with the worst errors, permutation importance on raw input columns, native SHAP for LightGBM/XGBoost (optional `shap` for other tree models, else `W-EVL-002`) and the extrapolation share.
+- The EDA report lists rare categorical labels, escaped, in its Data Quality section.
 - **EDA stage** (§5, FR-EDA-01…05, FR-VIS-01…03, FR-FE-05, ADR-007):
   - `eda` analyses the Train+Val partitions, plus Test with `include_test_rows` (`W-LEAK-002`). Derived features are fitted on the analysed rows.
   - It writes `<run_id>-eda-summary.parquet` (one row per declared variable, then per derived output), one figure per declared chart and `<run_id>-eda-report.md` with the eight sections of the report contract.
@@ -80,6 +87,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Moved the layout into the `ml_cycle` package (`src/ml_cycle/`) and renamed `use-cases` to `use_cases` (ADR-004).
 
 ### Tests (`tests/`)
+- Bound 74 scenarios in `tests/acceptance/test_evaluate_scenarios.py`: `evaluation`, plus the run-lifecycle, CLI, model-training, EDA, leakage, feature-engineering, artifact-output, reproducibility and security scenarios that run the full pipeline. Added `tests/unit/test_evaluation_domain.py` (bootstrap, degradation, bins, residuals, permutation importance, safe bundle loading).
 - Bound 37 scenarios in `tests/acceptance/test_eda_scenarios.py`: `eda-analysis`, `visual-eda` and `hitl-overrides`, plus the run-lifecycle, CLI, leakage and SEC-04 scenarios that need only `validate`, `eda` and `train`. Added `tests/unit/test_eda_domain.py`.
 - Added `tests/integration/test_hitl_overrides.py` (22 tests) covering every `hitl-overrides.feature` scenario through a validate run continued by `train`. The scenarios themselves start from a completed `eda` stage and are bound when it lands.
 - Added the reference configuration and HITL overrides fixtures; made `bad_leakage_config.yaml` a complete configuration whose only defect is the leakage rule.
