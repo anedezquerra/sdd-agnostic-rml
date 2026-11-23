@@ -17,12 +17,41 @@ AWARE_RE = r"(?:Z|[+-]\d{2}:?\d{2})$"
 
 @dataclass
 class IngestionSummary:
-    """Per-variable counts reported by validate (missing values, out-of-range values)."""
+    """Per-variable and dataset-level counts reported by validate and shown in the EDA Data Quality section.
+
+    ``out_of_range_rows`` flags, per bounded variable, which rows of the validated snapshot held a value
+    outside ``[min_value, max_value]`` before the out-of-range action was applied.
+    """
 
     missing: dict[str, int] = field(default_factory=dict)
     out_of_range: dict[str, int] = field(default_factory=dict)
+    sentinels: dict[str, int] = field(default_factory=dict)
+    unparseable: dict[str, int] = field(default_factory=dict)
+    infinite: dict[str, int] = field(default_factory=dict)
+    undeclared_category: dict[str, int] = field(default_factory=dict)
     rows_in: int = 0
     rows_out: int = 0
+    exact_duplicates: int = 0
+    pk_duplicates: int = 0
+    pk_nulls: int = 0
+    missing_target: int = 0
+    out_of_range_rows: pd.DataFrame = field(default_factory=pd.DataFrame)
+
+    def quality(self, cfg: dict[str, Any]) -> dict[str, Any]:
+        """JSON-ready data-quality record of the whole validated input."""
+        variables = []
+        for var in cfg["variables"]:
+            name = var["name"]
+            bounded = var["type"] == "numerical" and ("min_value" in var or "max_value" in var)
+            variables.append({
+                "name": name, "sentinels": self.sentinels.get(name, 0), "unparseable": self.unparseable.get(name, 0),
+                "infinite": self.infinite.get(name, 0), "undeclared_category": self.undeclared_category.get(name, 0),
+                "out_of_range": self.out_of_range.get(name) if bounded else None,
+                "out_of_range_action": var.get("out_of_range_action", "report_only") if bounded else None,
+            })
+        return {"rows_in": self.rows_in, "rows_out": self.rows_out, "exact_duplicates": self.exact_duplicates,
+                "pk_duplicates": self.pk_duplicates, "pk_nulls": self.pk_nulls, "missing_target": self.missing_target,
+                "variables": variables}
 
 
 def _target(cfg: dict[str, Any]) -> dict[str, Any]:
@@ -51,7 +80,9 @@ def _check_columns(raw: pd.DataFrame, cfg: dict[str, Any], notices: Notices) -> 
     return raw[names].copy()
 
 
-def _normalize_sentinels(frame: pd.DataFrame, sentinels: list[Any]) -> None:
+def _normalize_sentinels(frame: pd.DataFrame, sentinels: list[Any]) -> dict[str, int]:
+    """Replace sentinel tokens by missing values; return the count per column."""
+    counts: dict[str, int] = {}
     text_tokens = {s for s in sentinels if isinstance(s, str)}
     numeric_tokens = [float(s) for s in sentinels if isinstance(s, (int, float)) and not isinstance(s, bool)]
     for col in frame.columns:
@@ -60,6 +91,8 @@ def _normalize_sentinels(frame: pd.DataFrame, sentinels: list[Any]) -> None:
         if numeric_tokens:
             hit |= pd.to_numeric(series, errors="coerce").isin(numeric_tokens).to_numpy()
         frame[col] = series.astype(object).where(~hit, None)
+        counts[col] = int(hit.sum())
+    return counts
 
 
 def _to_numeric(series: pd.Series, decimal: str) -> pd.Series:
@@ -165,6 +198,7 @@ def _apply_ranges(frame: pd.DataFrame, cfg: dict[str, Any], summary: IngestionSu
         low, high = var.get("min_value", -np.inf), var.get("max_value", np.inf)
         outside = values.notna() & ((values < low) | (values > high))
         summary.out_of_range[var["name"]] = int(outside.sum())
+        summary.out_of_range_rows[var["name"]] = outside.to_numpy()
         action = var.get("out_of_range_action", "report_only")
         if action == "coerce_to_nan":
             frame[var["name"]] = values.mask(outside)
@@ -175,7 +209,7 @@ def _apply_ranges(frame: pd.DataFrame, cfg: dict[str, Any], summary: IngestionSu
     return frame[~drop]
 
 
-def _primary_key(frame: pd.DataFrame, cfg: dict[str, Any], notices: Notices) -> pd.DataFrame:
+def _primary_key(frame: pd.DataFrame, cfg: dict[str, Any], notices: Notices, summary: IngestionSummary) -> pd.DataFrame:
     ids = [v["name"] for v in cfg["variables"] if v["type"] == "id"]
     if not ids:
         notices.add("I-ING-001", "no id variable declared; primary-key checks skipped")
@@ -185,6 +219,7 @@ def _primary_key(frame: pd.DataFrame, cfg: dict[str, Any], notices: Notices) -> 
     bad = null | duplicate
     if not bad.any():
         return frame
+    summary.pk_duplicates, summary.pk_nulls = int(duplicate.sum()), int(null.sum())
     sample = frame.loc[duplicate, ids].head(5).astype(str).values.tolist()
     message = f"{int(duplicate.sum())} duplicate and {int(null.sum())} null primary keys {ids}; sample duplicates {sample}"
     if cfg["ingestion"].get("strict_pk", True):
@@ -237,14 +272,27 @@ def ingest(raw: pd.DataFrame, cfg: dict[str, Any], notices: Notices) -> tuple[pd
     """Turn the raw input into the validated snapshot, raising PipelineError on hard data defects."""
     summary = IngestionSummary(rows_in=len(raw))
     frame = _check_columns(raw, cfg, notices)
-    _normalize_sentinels(frame, cfg["ingestion"].get("missing_sentinels", []))
+    summary.sentinels = _normalize_sentinels(frame, cfg["ingestion"].get("missing_sentinels", []))
+    seen = len(notices.items)
     frame = _coerce(frame, cfg, notices)
+    for finding in notices.items[seen:]:
+        bucket = {"W-ING-003": summary.unparseable, "W-ING-005": summary.infinite,
+                  "W-ING-006": summary.undeclared_category}.get(finding.code)
+        if bucket is not None:
+            name = finding.context["variable"]
+            bucket[name] = bucket.get(name, 0) + int(finding.context["count"])
+    summary.out_of_range_rows = pd.DataFrame(index=frame.index)
     frame = _apply_ranges(frame, cfg, summary)
     if cfg["ingestion"].get("drop_exact_duplicates", True):
-        frame = frame[~frame.astype(str).duplicated(keep="first")]
-    frame = _primary_key(frame, cfg, notices)
+        duplicated = frame.astype(str).duplicated(keep="first")
+        summary.exact_duplicates = int(duplicated.sum())
+        frame = frame[~duplicated]
+    frame = _primary_key(frame, cfg, notices, summary)
+    rows = len(frame)
     frame = _check_target(frame, cfg, notices)
+    summary.missing_target = rows - len(frame)
     _check_weights_and_keys(frame, cfg)
+    summary.out_of_range_rows = summary.out_of_range_rows.loc[frame.index].reset_index(drop=True)
     frame = frame.reset_index(drop=True)
     summary.missing = {c: int(frame[c].isna().sum()) for c in frame.columns}
     summary.rows_out = len(frame)

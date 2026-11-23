@@ -31,7 +31,7 @@ Feature: Visual EDA
 
   @FR-VIS-02
   Scenario Outline: Large datasets switch to the declared fallback
-    Given the synthetic regression dataset with 60000 rows
+    Given the synthetic regression dataset with 70000 rows
     And the configuration key "visual_eda.layout.max_plot_rows" is set to 50000
     When the pipeline runs with stage "eda"
     Then the "<plot_type>" chart is rendered as <fallback>
@@ -45,7 +45,7 @@ Feature: Visual EDA
 
   @FR-VIS-02
   Scenario: Fallback subsamples are deterministic
-    Given the synthetic regression dataset with 60000 rows
+    Given the synthetic regression dataset with 70000 rows
     When the pipeline runs with stage "eda" twice
     Then the subsampled rows used for every fallback chart are identical in both runs
 

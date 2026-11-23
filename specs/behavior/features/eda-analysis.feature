@@ -95,7 +95,7 @@ Feature: Analytic EDA
     Examples:
       | rows  | test               |
       | 1000  | Shapiro-Wilk       |
-      | 6000  | D'Agostino-Pearson |
+      | 7000  | D'Agostino-Pearson |
 
   @FR-EDA-04
   Scenario: Highly correlated pairs and high VIF are flagged

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Specifications (`specs/`)
+- Two EDA scenarios contradicted FR-VIS-02 and FR-EDA-03, which apply their row thresholds to the analysed rows (80% of the dataset). The large-data chart scenarios now use 70,000 rows instead of 60,000, so that Train+Val exceeds `max_plot_rows` = 50,000. The D'Agostino-Pearson example now uses 7,000 rows instead of 6,000, so that Train+Val exceeds 5,000.
 - Lifecycle specification 2.5 (configuration contract `2.5`, additive): optional `exclude_from_training` on variables and derived features. FR-HITL-02 and FR-FE-05 let overrides exclude a feature, but the base schema had no such key, so the merged configuration failed with `E-CFG-002`. Fixtures and the `E-CFG-015` scenario now use 2.5.
 - Initialized Spec-Driven Development directory hierarchy and governance templates.
 - Lifecycle specification 2.1: run identity and manifest (§2.3), HITL overrides (§2.4), CLI stage precedence and exit codes (§2.2), primary-key integrity (`strict_pk`), general champion promotion rule (both metric directions, ties, zero baseline), configurable bootstrap, custom-metric failure policy, inference contract (§8.3), security requirements (§9.3) and a specification index (§9.4).
@@ -55,6 +56,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `pyproject.toml` declares runtime dependencies and the build system; `.gitignore` ignores root-level pipeline outputs.
 
 ### Implementation (`src/`)
+- **EDA stage** (§5, FR-EDA-01…05, FR-VIS-01…03, FR-FE-05, ADR-007):
+  - `eda` analyses the Train+Val partitions, plus Test with `include_test_rows` (`W-LEAK-002`). Derived features are fitted on the analysed rows.
+  - It writes `<run_id>-eda-summary.parquet` (one row per declared variable, then per derived output), one figure per declared chart and `<run_id>-eda-report.md` with the eight sections of the report contract.
+  - Analytics: missingness triage; composite outlier scores, whose flags match the Winsorizer bounds used in training; target skewness, kurtosis, zero inflation, Shapiro-Wilk or D'Agostino-Pearson, quantile-bin shares and a transform recommendation; Pearson, Spearman and seeded mutual information; correlation pairs and VIF.
+  - Charts: type checks against the compatibility matrix (`W-VIS-001`), the 3-point minimum (`W-VIS-002`), large-data fallbacks on a deterministic subsample (`I-VIS-001`), at most 12 categories plus `other`, sanitized slugs, and the configured format, size and dpi. Figures carry no timestamps.
+  - `validate` now stores data-quality counts and per-partition out-of-range counts as Parquet file metadata, so the EDA report shows them without reading the raw data or the Test partition.
 - **HITL overrides** (FR-HITL-01…03, ADR-006): `train` reads `paths.hitl_overrides` when it starts. A missing, unparseable or empty file is `E-HITL-001`. Any key outside the allow-list, or an invalid value, is `E-HITL-002`, naming each key as `variables[name].field`. Variables, derived features and candidates are matched by name (`E-HITL-003`). The merged configuration is re-validated with the full rule set (including `E-CFG-014`, which now counts excluded features), and only new notices are added to the stage. Applied overrides are recorded as key / before / after rows in the manifest `hitl` block and the training report, and the bundle freezes the merged configuration and the overrides SHA-256.
 - **`train` stage** (FR-MOD-02…07, FR-FE-01…06, FR-EVL-02/04, ADR-001, ADR-009):
   - Every model pipeline is `DerivedFeatures → FeatureBuilder → estimator`. `DerivedFeatures` covers all 14 catalogue operations and plugin transformers, with the plugin output and determinism checks (`E-FE-001`, `E-FE-002`). `FeatureBuilder` builds a `ColumnTransformer` from the training rows of each fit: per-feature imputers, scalers and encoders (one-hot, ordinal, target, frequency, rare-category grouping), datetime parts, `<feature>__missing` indicators, constant-feature dropping (`W-TRN-005`) and winsorizing.
@@ -73,6 +80,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Moved the layout into the `ml_cycle` package (`src/ml_cycle/`) and renamed `use-cases` to `use_cases` (ADR-004).
 
 ### Tests (`tests/`)
+- Bound 37 scenarios in `tests/acceptance/test_eda_scenarios.py`: `eda-analysis`, `visual-eda` and `hitl-overrides`, plus the run-lifecycle, CLI, leakage and SEC-04 scenarios that need only `validate`, `eda` and `train`. Added `tests/unit/test_eda_domain.py`.
 - Added `tests/integration/test_hitl_overrides.py` (22 tests) covering every `hitl-overrides.feature` scenario through a validate run continued by `train`. The scenarios themselves start from a completed `eda` stage and are bound when it lands.
 - Added the reference configuration and HITL overrides fixtures; made `bad_leakage_config.yaml` a complete configuration whose only defect is the leakage rule.
 - Added the reference custom-metric plugin fixture and the specification contract tests.

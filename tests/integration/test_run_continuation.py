@@ -1,7 +1,7 @@
 """Run continuation (--run-id) against real manifests: the RESOLVE_RUN guards of the lifecycle state machine.
 
-The acceptance scenarios for most of these guards also need a successful eda stage, so until it exists
-this module pins down the resolution behaviour directly, using eda as the continued stage (FR-RUN-02…04, FR-VER-03).
+This module pins down the resolution behaviour directly, mostly with eda as the continued stage
+(FR-RUN-02…04, FR-VER-03).
 """
 
 from __future__ import annotations
@@ -79,21 +79,21 @@ def _schema_errors(manifest: dict[str, Any]) -> list[str]:
 
 
 def test_continued_stage_is_entered_in_the_same_run(run: Run) -> None:
-    """eda continues the run; the not-yet-implemented stage fails cleanly inside the same run."""
-    assert run.resume("eda") == 1
+    """eda continues the run and writes its artifacts under the same run_id."""
+    assert run.resume("eda") == 0
     manifest = run.manifest()
     assert manifest["stages"]["validate"]["status"] == "completed"
-    assert manifest["stages"]["eda"]["status"] == "failed"
-    assert manifest["stages"]["eda"]["errors"] == ["E-INT-001"]
+    assert manifest["stages"]["eda"]["status"] == "completed" and manifest["stages"]["eda"]["errors"] == []
+    assert all(Path(a["path"]).name.startswith(run.run_id) for a in manifest["stages"]["eda"]["artifacts"])
     assert not run.lock_path.exists()
     assert not _schema_errors(manifest)
     assert len(list(run.manifests_dir.glob("*-run-manifest.json"))) == 1, "no new run is created"
 
 
 def test_failed_stage_can_be_retried_and_skipped_stage_cannot(run: Run) -> None:
-    assert run.resume("eda") == 1
-    assert run.resume("eda") == 1  # retried: still failing only because eda is not implemented yet
-    assert run.codes()[-1] == "E-INT-001"
+    run.edit(eda={"status": "failed", "errors": ["E-INT-001"]})
+    assert run.resume("eda") == 0  # a failed stage is retried from a fresh entry
+    assert run.manifest()["stages"]["eda"]["errors"] == []
     run.edit(eda={"status": "skipped"})  # what a train run without eda records
     assert run.resume("eda") == 1
     assert run.codes()[-1] == "E-RUN-001", "eda was skipped by train; stage order is fixed"
@@ -132,7 +132,7 @@ def test_stale_lock_is_reclaimed(run: Run) -> None:
     dead = subprocess.Popen([sys.executable, "-c", "pass"])
     dead.wait()
     run.lock_path.write_text(json.dumps({"host": socket.gethostname(), "pid": dead.pid, "started_at": "x"}))
-    assert run.resume("eda") == 1  # reaches the (unimplemented) stage, so the lock was taken over
+    assert run.resume("eda") == 0  # the stage ran, so the lock was taken over
     assert "W-RUN-001" in run.codes()
     # Only invocation notices carry over; configuration notices stay with the validate stage.
     assert run.manifest()["stages"]["eda"]["warnings"] == ["W-CLI-001", "W-RUN-001"]

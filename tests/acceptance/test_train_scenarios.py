@@ -1,6 +1,6 @@
 """Scenarios that exercise the train stage (engine 0.2): bound to the shared step definitions.
 
-Scenarios that also need eda, evaluate, predict or HITL overrides are bound when those land.
+Scenarios that start from an eda run are in test_eda_scenarios.py; those that need evaluate or predict are bound when those land.
 
 Each train run on the reference configuration fits five models on five folds, so this module is slow.
 """

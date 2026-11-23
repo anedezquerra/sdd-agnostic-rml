@@ -1,6 +1,6 @@
 """Command-line adapter: argument handling, run lifecycle and exit codes (spec §2.1–2.5).
 
-This engine version implements the validate and train stages and run continuation (``--run-id``,
+This engine version implements the validate, eda and train stages and run continuation (``--run-id``,
 FR-RUN-03). Other stages are entered (manifest entry, upstream hash checks) and then stop with E-INT-001
 naming the stage that is not implemented yet.
 """
@@ -19,6 +19,7 @@ from typing import Any
 
 import pandas as pd
 
+from ml_cycle.adapters.inbound.eda_stage import run_eda_stage
 from ml_cycle.adapters.inbound.train_stage import run_train_stage
 from ml_cycle.adapters.outbound.files import atomic_write_bytes, atomic_write_parquet, read_dataset, sha256_file
 from ml_cycle.adapters.outbound.run_store import RunStore, check_manifest_version, new_manifest, verified_artifacts
@@ -72,9 +73,9 @@ class _Writer:
     def __init__(self, directory: Path, run_id: str, stage_entry: dict[str, Any]) -> None:
         self.directory, self.run_id, self.entry = directory, run_id, stage_entry
 
-    def write_frame(self, kind: str, name: str, frame: pd.DataFrame) -> None:
+    def write_frame(self, kind: str, name: str, frame: pd.DataFrame, metadata: dict[str, Any] | None = None) -> None:
         path = self.directory / f"{self.run_id}-{name}.parquet"
-        digest = atomic_write_parquet(path, frame)
+        digest = atomic_write_parquet(path, frame, metadata)
         self.entry.setdefault("artifacts", []).append({"kind": kind, "path": str(path), "sha256": digest})
 
     def write_text(self, kind: str, path: Path, text: str) -> None:
@@ -263,6 +264,12 @@ def _stage_not_implemented(ctx: _StageContext) -> None:
     raise NotImplementedError(f"stage {ctx.stage} is not implemented in this engine version")
 
 
+def _stage_eda(ctx: _StageContext) -> None:
+    inputs = stage_inputs("eda", ctx.manifest)
+    run_eda_stage(ctx.loaded, ctx.manifest, ctx.entry, ctx.notices, ctx.log, inputs,
+                  _Writer(ctx.loaded.paths["temp_parquet_dir"], ctx.run_id, ctx.entry))
+
+
 def _stage_train(ctx: _StageContext) -> None:
     inputs = stage_inputs("train", ctx.manifest)
     run_train_stage(ctx.loaded, ctx.manifest, ctx.entry, ctx.notices, ctx.log, inputs,
@@ -270,7 +277,7 @@ def _stage_train(ctx: _StageContext) -> None:
 
 
 STAGE_RUNNERS: dict[str, Callable[[_StageContext], None]] = {
-    "validate": _stage_validate, "eda": _stage_not_implemented, "train": _stage_train,
+    "validate": _stage_validate, "eda": _stage_eda, "train": _stage_train,
     "evaluate": _stage_not_implemented, "predict": _stage_not_implemented,
 }
 

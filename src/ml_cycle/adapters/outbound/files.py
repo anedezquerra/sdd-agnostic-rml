@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import os
 import zipfile
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 from ml_cycle.shared.errors import PipelineError
 
@@ -39,11 +42,24 @@ def atomic_write_bytes(path: Path, data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def atomic_write_parquet(path: Path, frame: pd.DataFrame) -> str:
-    """Serialize in memory and write atomically; returns the SHA-256 of the file."""
+def atomic_write_parquet(path: Path, frame: pd.DataFrame, metadata: dict[str, Any] | None = None) -> str:
+    """Serialize in memory and write atomically; returns the SHA-256 of the file.
+
+    ``metadata`` values are added to the file's key-value metadata as JSON.
+    """
     buffer = io.BytesIO()
-    frame.to_parquet(buffer, engine="pyarrow", compression="snappy", index=False)
+    table = pa.Table.from_pandas(frame, preserve_index=False)
+    if metadata:
+        extra = {k.encode(): json.dumps(v, sort_keys=True).encode() for k, v in metadata.items()}
+        table = table.replace_schema_metadata({**(table.schema.metadata or {}), **extra})
+    pq.write_table(table, buffer, compression="snappy")
     return atomic_write_bytes(path, buffer.getvalue())
+
+
+def parquet_metadata(path: Path, key: str) -> Any:
+    """A JSON value stored by ``atomic_write_parquet`` under ``key`` (None when absent); reads no rows."""
+    raw = (pq.read_schema(path).metadata or {}).get(key.encode())
+    return None if raw is None else json.loads(raw)
 
 
 def read_dataset(path: Path, ingestion: dict[str, Any]) -> pd.DataFrame:
