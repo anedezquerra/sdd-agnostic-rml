@@ -31,6 +31,10 @@ python -m ml_cycle.cli --config path/to/pipeline_config.yaml --stage validate
 
 Exit codes: `0` success (warnings allowed), `1` error, `2` usage error, `130` interrupted. Every error and warning has a stable code listed in `specs/behavior/matrices/error-policy.csv`.
 
+## Configuring a new dataset
+
+Fill in [`assets/pipeline_config_intake_template.xlsx`](./assets/pipeline_config_intake_template.xlsx) first: it asks for the dataset profile, one row per column and every configuration key with its default and allowed values, then write `pipeline_config.yaml` from the answers. The workbook is generated from the configuration schema; regenerate it with `make intake-template` after a schema change.
+
 ## Key Documents
 * **[STRUCTURE.md](./STRUCTURE.md)**: Complete directory-by-directory architecture guide (every folder explained).
 * **[FILES.md](./FILES.md)**: File-by-file reference: what each file defines, how it relates to the others, and whether it is a source of truth.

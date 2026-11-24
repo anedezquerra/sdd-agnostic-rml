@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Tooling
+- `tools/generators/make_intake_template.py` (`make intake-template`) generates `assets/pipeline_config_intake_template.xlsx`, an Excel intake questionnaire for a new dataset: instructions with live checks, a dataset profile, one sheet per top-level configuration section with one row per key (description, type, required, default, allowed values as dropdowns, constraints, rules), a column dictionary for `variables` and tables for derived features, charts, candidates, search spaces and custom metrics. `--check` verifies that every key of the configuration schema is covered and that the workbook matches the current schema.
+
+### Tests (`tests/`)
+- `tests/contract/test_intake_template.py`: the intake workbook covers every configuration schema key and was generated from the current schema.
+
 ## [2.5.0] - 2026-11-24
 
 First release with every stage implemented and all 252 acceptance scenarios bound. The engine version moves from 0.1.0 to 2.5.0: FR-VER-01 requires the engine major version to equal the configuration major version, and the engine reads configuration contract 2.5.

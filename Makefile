@@ -1,4 +1,4 @@
-.PHONY: help fixtures spec-lint spec-diff codegen verify-drift test-unit test-integration test-contract test-acceptance test-all docs-build
+.PHONY: help fixtures intake-template spec-lint spec-diff codegen verify-drift test-unit test-integration test-contract test-acceptance test-all docs-build
 
 PYTHON ?= python
 # pytest exits with 5 when a folder has no tests yet; treat that as success until the suite exists.
@@ -11,6 +11,9 @@ help: ## Show available Spec-Driven Development commands
 
 fixtures: ## Regenerate tests/fixtures/invalid/config/ from the reference configuration
 	$(PYTHON) tools/generators/make_invalid_fixtures.py
+
+intake-template: ## Regenerate assets/pipeline_config_intake_template.xlsx from the configuration schema
+	$(PYTHON) tools/generators/make_intake_template.py
 
 spec-lint: ## Check schemas, fixtures, decision tables, features, step catalogue, error codes, paths and traceability
 	$(PYTHON) tools/validators/validate_specs.py
