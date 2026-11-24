@@ -37,6 +37,7 @@ from ml_cycle.adapters.inbound import cli, evaluate_stage, train_stage  # noqa: 
 from ml_cycle.core.use_cases import predict as predict_use_case  # noqa: E402
 from ml_cycle.adapters.outbound import bundles as bundle_loader  # noqa: E402
 from ml_cycle.adapters.outbound import run_store  # noqa: E402
+from ml_cycle.shared.config import loader as config_loader  # noqa: E402
 from ml_cycle.shared.config.loader import parse_yaml  # noqa: E402
 from ml_cycle.core.use_cases import train as train_use_case  # noqa: E402
 from ml_cycle.shared.errors import exit_code_for  # noqa: E402
@@ -116,6 +117,10 @@ class Project:
         self.inference_rows: list[int] = []  # inference rows a step edited
         self.last_predict: list[str] = []  # argv of the last predict run
         self.scored: list[int] = []  # rows scored by a bundle pipeline during predict runs
+        self.estimators: list[tuple[str, Any]] = []  # (registry name, estimator) built during runs
+        self.trace_memory = False  # trace Python allocations during runs (tracemalloc)
+        self.peak_memory: int | None = None  # peak traced bytes of the last traced run
+        self.stdout = ""  # standard output of the last run
 
     # configuration --------------------------------------------------------
     def use_config(self, rel: str) -> None:
@@ -210,11 +215,23 @@ class Project:
         self.started_at = datetime.now(UTC)
         previous = Path.cwd()
         os.chdir(self.cwd)
+        if self.trace_memory:
+            import tracemalloc
+
+            tracemalloc.start()
+        import contextlib
+
+        stdout = io.StringIO()
         try:
-            with _spies(self):
+            with _spies(self), contextlib.redirect_stdout(stdout):
                 code = cli.main(argv)
         finally:
             os.chdir(previous)
+            self.stdout = stdout.getvalue()
+            sys.stdout.write(self.stdout)
+            if self.trace_memory:
+                self.peak_memory = tracemalloc.get_traced_memory()[1]
+                tracemalloc.stop()
         self.exit_codes.append(code)
         return code
 
@@ -1097,6 +1114,16 @@ class _spies:
             project.scored.append(len(X))
             return score_rows(pipeline, X)
 
+        from ml_cycle.core.domain import estimators
+
+        make_estimator = estimators.make_estimator
+
+        def making(registry: Any, name: str, *args: Any, **kwargs: Any) -> Any:
+            built = make_estimator(registry, name, *args, **kwargs)
+            project.estimators.append((name, built))
+            return built
+
+        self._patch(estimators, "make_estimator", making)
         self._patch(bundle_loader, "unpickle", unpickling)
         self._patch(predict_use_case, "score_rows", scoring)
         self._patch(train_use_case.Trainer, "run", run)
@@ -2415,10 +2442,13 @@ def _has_winsorizer(project: Project) -> None:
     assert "Winsorizer" in repr(_champion(project)["pipeline"].named_steps["preprocess"].column_transformer_)
 
 
-@step(cat("the fitted imputer for {name:string} is a KNN imputer"))
-def _knn(project: Project, name: str) -> None:
-    fitted = _champion(project)["pipeline"].named_steps["preprocess"].fitted(s(name))
-    assert type(fitted.named_steps["impute"]).__name__ == "KNNImputer", fitted
+@step(cat("the fitted imputer for {name:string} (?P<kind>uses the median|is a KNN imputer)"))
+def _imputer_kind(project: Project, name: str, kind: str) -> None:
+    imputer = _champion(project)["pipeline"].named_steps["preprocess"].fitted(s(name)).named_steps["impute"]
+    if kind == "is a KNN imputer":
+        assert type(imputer).__name__ == "KNNImputer", imputer
+    else:
+        assert type(imputer).__name__ == "SimpleImputer" and imputer.strategy == "median", imputer
 
 
 @step(cat("{name:string} is excluded from X"))
@@ -3762,3 +3792,216 @@ def _schema_lacks(project: Project, name: str) -> None:
 @step(cat("the champion bundle has a training profile for {name:string}"))
 def _derived_profile(project: Project, name: str) -> None:
     assert s(name) in _champion_bundle(project)["metadata"]["derived_training_profiles"]
+
+
+# ================================================================ remaining scenarios: logging, faults, CLI, registry
+@step(cat("the pipeline runs with stage {stage:string} twice on the same day"))
+def _twice_same_day(project: Project, stage: str) -> None:
+    before = {m["run_id"] for m in project.manifests()}
+    for _ in range(2):
+        project.run(["--config", str(project.config_path()), "--stage", s(stage)])
+    project.same_day = sorted({m["run_id"] for m in project.manifests()} - before)
+    assert len(project.same_day) == 2 and project.same_day[0][:10] == project.same_day[1][:10], project.same_day
+
+
+@step(cat("logs_dir contains a single {name:string} for that day"))
+def _single_daily_log(project: Project, name: str) -> None:
+    assert s(name) == "yyyy-mm-dd.log"
+    logs = sorted(p.name for p in (project.root / project.cfg["paths"]["logs_dir"]).iterdir())
+    assert logs == [f"{project.same_day[0][:10]}.log"], logs  # run_ids start with the UTC date of the run
+
+
+@step(cat("it contains events from both run_ids"))
+def _both_run_ids(project: Project) -> None:
+    logged = {e["run_id"] for e in project.events()}
+    assert set(project.same_day) <= logged, (project.same_day, logged)
+
+
+@step(cat("every event line has a timestamp, run_id, stage, level and message"))
+def _event_lines(project: Project) -> None:
+    for event in project.events():
+        assert {"ts", "run_id", "stage", "level", "message"} <= set(event), event
+        assert datetime.fromisoformat(event["ts"].replace("Z", "+00:00")).tzinfo is not None, event["ts"]
+        assert event["level"] in ("DEBUG", "INFO", "WARNING", "ERROR") and isinstance(event["message"], str), event
+
+
+class _Killed(BaseException):
+    """Stands in for SIGKILL: nothing in the engine catches it, so no cleanup or bookkeeping runs."""
+
+
+def _dead_pid() -> int:
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait()
+    return dead.pid
+
+
+@step(cat("the process is killed while a bundle is being written"))
+def _killed_mid_write(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run train and stop the process half-way through writing the baseline bundle.
+
+    A killed process neither renames its temporary file, nor marks the stage failed, nor releases
+    its lock: the lock stays owned by a process that no longer exists, as after a real kill.
+    """
+    dead = _dead_pid()
+    write = train_stage.atomic_write_bytes
+
+    def killing(path: Path, data: bytes) -> str:
+        if path.name.endswith("-baseline_ridge.pkl"):
+            path.with_name(f".{path.name}.tmp-{dead}").write_bytes(data[: len(data) // 2])
+            raise _Killed
+        return write(path, data)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(train_stage, "atomic_write_bytes", killing)
+        patched.setattr(cli.RunStore, "release_lock", staticmethod(lambda path: None))
+        with pytest.raises(_Killed):
+            project.run(["--config", str(project.config_path()), "--stage", "train"])
+    (manifest,) = project.manifests()
+    project.runs["killed"] = manifest["run_id"]
+    assert manifest["stages"]["train"]["status"] == "running", manifest["stages"]["train"]
+    lock = project.manifest_file("killed").with_name(f"{manifest['run_id']}.lock")
+    owner = json.loads(lock.read_text(encoding="utf-8"))
+    lock.write_text(json.dumps(dict(owner, pid=dead)), encoding="utf-8")
+    assert list((project.root / project.cfg["paths"]["models_dir"]).glob(".*.tmp-*")), "no partial write was left"
+
+
+@step(cat("no file named {name:string} exists unless it is complete"))
+def _complete_or_absent(project: Project, name: str) -> None:
+    import joblib
+
+    path = project.root / project.cfg["paths"]["models_dir"] / s(name).replace("<run_id>", project.runs["killed"])
+    if path.exists():
+        sidecar = path.with_name(path.name + ".sha256").read_text(encoding="ascii").strip()
+        assert _sha(path) == sidecar
+        assert isinstance(joblib.load(path), dict)
+
+
+@step(cat("no temporary file remains after the stage is retried"))
+def _no_temp_after_retry(project: Project) -> None:
+    code = project.run(["--config", str(project.config_path()), "--stage", "train", "--run-id", project.runs["killed"]])
+    assert code == 0, _codes(project.latest_events())
+    assert "W-RUN-001" in _codes(project.latest_events())  # the dead process's lock was reclaimed
+    leftovers = [p for p in project.root.rglob("*") if ".tmp-" in p.name]
+    assert not leftovers, leftovers
+    assert project.manifest_of("killed")["stages"]["train"]["status"] == "completed"
+
+
+@step(cat("the output documents --config, --stage, --run-id, --model and --input"))
+def _help_flags(project: Project) -> None:
+    project.help_text = " ".join(project.stdout.split())
+    for flag in ("--config", "--stage", "--run-id", "--model", "--input"):
+        assert flag in project.help_text, project.help_text
+
+
+@step(cat("the output warns that model bundles must come from trusted sources"))
+def _help_warns(project: Project) -> None:
+    assert re.search(r"bundles\b.*\btrusted", project.help_text, re.IGNORECASE), project.help_text
+
+
+def _registry() -> dict[str, dict[str, str]]:
+    import csv
+
+    with config_loader.REGISTRY.open(encoding="utf-8") as fh:
+        return {row["name"]: row for row in csv.DictReader(fh)}
+
+
+@step(cat("the fitted {name:string} estimator has deterministic=True and force_row_wise=True"))
+def _lightgbm_deterministic(project: Project, name: str) -> None:
+    candidate = next(c for c in project.cfg["modeling"]["candidates"] if c["name"] == s(name))
+    built = [est for kind, est in project.estimators if kind == candidate["estimator"]]
+    assert built, sorted({kind for kind, _ in project.estimators})
+    for est in built:
+        params = est.get_params()
+        assert params["deterministic"] is True and params["force_row_wise"] is True, params
+
+
+@step(cat("every fitted estimator with a seed parameter has random_state {seed:int}"))
+def _seeded_estimators(project: Project, seed: str) -> None:
+    registry = _registry()
+    seeded = [(kind, est) for kind, est in project.estimators if registry[kind]["seed_param"]]
+    assert seeded
+    for kind, est in seeded:
+        assert est.get_params()[registry[kind]["seed_param"]] == int(seed), (kind, est)
+    for bundle in _bundles(project):  # the persisted, fitted pipelines carry the same seed
+        for key, value in bundle["pipeline"].get_params(deep=True).items():
+            if key.endswith("random_state") and isinstance(value, int):
+                assert value == int(seed), (key, value)
+
+
+@step(cat("the configuration uses a key that the current contract marks as deprecated"))
+def _deprecated_key(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Register a test-only alias (contract 2.5 deprecates no key) and write the configuration with it."""
+    old, new = "ingestion.format", "ingestion.file_format"
+    monkeypatch.setitem(config_loader.DEPRECATED_KEYS, old, (new, "3.0"))
+    project.cfg["ingestion"]["format"] = project.cfg["ingestion"].pop("file_format")
+    project.deprecated = (old, new)
+
+
+@step(cat("the warning message names the replacement key"))
+def _names_replacement(project: Project) -> None:
+    old, new = project.deprecated
+    hits = [e["message"] for e in project.latest_events() if e.get("code") == "W-CFG-002"]
+    assert hits and all(new in m and old in m for m in hits), hits
+
+
+@step(cat("the train stage will be interrupted by an unexpected exception"))
+def _train_raises(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("unexpected failure inside the train stage")
+
+    monkeypatch.setattr(train_use_case.Trainer, "run", boom)
+
+
+@step(cat("the train stage receives SIGINT while fitting"))
+def _train_sigint(project: Project, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> None:
+    """Deliver a real SIGINT to this process when the first model starts fitting."""
+    import signal
+
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)  # xdist workers may ignore SIGINT
+    request.addfinalizer(lambda: signal.signal(signal.SIGINT, previous))
+    evaluate_model = train_use_case.Trainer.evaluate_model
+
+    def interrupted(trainer: Any, *args: Any, **kwargs: Any) -> Any:
+        signal.raise_signal(signal.SIGINT)
+        return evaluate_model(trainer, *args, **kwargs)
+
+    monkeypatch.setattr(train_use_case.Trainer, "evaluate_model", interrupted)
+
+
+@step(cat("no stage in the run manifest has status {status:string}"))
+def _no_stage_status(project: Project, status: str) -> None:
+    stages = project.manifest()["stages"]
+    assert all(st.get("status") != s(status) for st in stages.values()), stages
+
+
+@step(cat("the lock of the run is released"))
+def _lock_released(project: Project) -> None:
+    manifests_dir = project.root / project.cfg["paths"].get("manifests_dir", "artifacts/manifests/")
+    assert not list(manifests_dir.glob("*.lock")), list(manifests_dir.glob("*.lock"))
+
+
+@step(cat("the input file is an {fmt:string} whose XML expands to more than {ratio:int} times its size"))
+def _xml_bomb(project: Project, fmt: str, ratio: str) -> None:
+    import zipfile
+
+    assert s(fmt) == ".xlsx"
+    rel = str(Path(project.cfg["paths"]["input_data"]).with_suffix(".xlsx")).replace("\\", "/")
+    project.set_key("paths.input_data", rel)
+    target = project.root / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    sheet = (b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+             + b"<row/>" * 4_000_000 + b"</sheetData></worksheet>")  # 24 MB of XML
+    with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        archive.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types/>')
+        archive.writestr("xl/worksheets/sheet1.xml", sheet)
+    with zipfile.ZipFile(target) as archive:
+        expanded = sum(i.file_size for i in archive.infolist())
+    assert expanded > int(ratio) * target.stat().st_size
+    project.write_data = False
+    project.trace_memory = True
+
+
+@step(cat("peak memory stays below {mb:int} MB"))
+def _peak_memory(project: Project, mb: str) -> None:
+    assert project.peak_memory is not None, "memory was not traced"
+    assert project.peak_memory < int(mb) * 1024 * 1024, project.peak_memory

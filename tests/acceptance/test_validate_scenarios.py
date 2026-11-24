@@ -1,7 +1,7 @@
-"""Acceptance scenarios that need only the validate stage (engine 0.1.0).
+"""Acceptance scenarios that need only the validate stage.
 
 Each entry binds one scenario of specs/behavior/features/ to the step definitions in
-conftest.py. Scenarios needing later stages are bound when those stages are implemented.
+conftest.py. Scenarios needing later stages are bound in the other test_*_scenarios.py modules.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ FEATURES = Path(__file__).resolve().parents[2] / "specs/behavior/features"
 
 VALIDATE_SCENARIOS: dict[str, list[str]] = {
     "config-validation.feature": [
+        "Deprecated keys keep working with a warning",
         "The reference configuration passes validation",
         "Malformed YAML fails fast",
         "Python-specific YAML tags are rejected",
@@ -89,12 +90,14 @@ VALIDATE_SCENARIOS: dict[str, list[str]] = {
         "Tampered partitions are detected before use",
     ],
     "cli-execution.feature": [
+        "The CLI module contract",
         "--stage overrides execution_mode with a warning",
         "execution_mode is used when --stage is absent",
         "Usage errors exit with code 2",
         "A hard error stops the run with exit code 1",
     ],
     "security.feature": [
+        "SEC-09 hostile spreadsheets are rejected safely",
         "SEC-02 plugins must live inside the project root",
         "SEC-03 unsafe or ambiguous YAML is rejected",
         "SEC-03 YAML 1.2 number and boolean semantics apply",
@@ -120,6 +123,7 @@ VALIDATE_SCENARIOS: dict[str, list[str]] = {
         "Runs created by an incompatible engine cannot be continued",
     ],
     "artifact-output.feature": [
+        "The daily log appends across runs",
         "The daily log is JSON Lines with the required fields",
     ],
 }

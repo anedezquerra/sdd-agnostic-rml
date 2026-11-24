@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import argparse
 import logging
+import signal
 import sys
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -72,7 +74,8 @@ def _predict_problem(cfg: dict[str, Any], model: Path | None, input_data: Path |
     prediction = cfg.get("prediction") or {}
     missing = [flag for flag, given, key in (("--model", model, "model_bundle"), ("--input", input_data, "input_data"))
                if given is None and not prediction.get(key)]
-    return f"mode predict needs {' and '.join(missing)} (or prediction.model_bundle / prediction.input_data)"         if missing else None
+    return f"mode predict needs {' and '.join(missing)} (or prediction.model_bundle / prediction.input_data)" \
+        if missing else None
 
 
 class _Writer:
@@ -109,6 +112,8 @@ def main(argv: list[str] | None = None) -> int:
         args = parser.parse_args(argv)
     except UsageError as exc:
         return _usage_failure(fallback_log, f"{exc}\n{parser.format_usage()}")
+    except SystemExit as exc:  # --help printed the module contract; main returns exit codes, it never exits
+        return int(exc.code or 0)
     if args.config is None:
         return _usage_failure(fallback_log, "--config is required")
     config_log = DailyLog(args.config.resolve().parent / "logs")
@@ -129,9 +134,28 @@ def main(argv: list[str] | None = None) -> int:
     if args.stage and args.stage != loaded.cfg["project"]["execution_mode"]:
         loaded.notices.add("W-CLI-001", f"--stage {args.stage} overrides execution_mode {loaded.cfg['project']['execution_mode']}",
                            stage=args.stage, execution_mode=loaded.cfg["project"]["execution_mode"])
-    if args.run_id:
-        return _run_continue(loaded, mode, args.run_id, log)
-    return _run_new(loaded, mode, log, {"model": args.model, "input_data": args.input})
+    with _sigterm_as_interrupt():
+        if args.run_id:
+            return _run_continue(loaded, mode, args.run_id, log)
+        return _run_new(loaded, mode, log, {"model": args.model, "input_data": args.input})
+
+
+def _interrupt(signum: int, frame: Any) -> None:
+    raise KeyboardInterrupt(f"signal {signum}")
+
+
+@contextmanager
+def _sigterm_as_interrupt() -> Iterator[None]:
+    """Treat SIGTERM like SIGINT while stages run: the stage fails with E-RUN-005, exit 130 (NFR-OPS-03)."""
+    try:
+        previous = signal.signal(signal.SIGTERM, _interrupt)
+    except ValueError:  # signal handlers can only be installed from the main thread
+        previous = None
+    try:
+        yield
+    finally:
+        if previous is not None:
+            signal.signal(signal.SIGTERM, previous)
 
 
 def _run_new(loaded: LoadedConfig, mode: str, log: DailyLog, invocation: dict[str, Any]) -> int:

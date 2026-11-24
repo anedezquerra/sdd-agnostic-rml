@@ -16,7 +16,7 @@ Performance targets on the reference configuration with tuning disabled, measure
 `tests/performance/` generates synthetic data at these sizes (see `specs/data/contracts/synthetic-dataset.md`) and records timings; a target miss is a failing test.
 
 ## 2. Atomic, verifiable artifacts (NFR-OPS-01)
-* Every artifact is written to a temporary file in its target directory and then renamed, so a crash never leaves a partially written file under its final name.
+* Every artifact is written to a temporary file in its target directory (`.<name>.tmp-<pid>`) and then renamed, so a crash never leaves a partially written file under its final name. Once a target is complete, temporary files that a killed process left for it are removed, so retrying the stage leaves none behind.
 * The manifest is rewritten atomically after each artifact is registered.
 * Before a stage consumes an upstream artifact, it recomputes the SHA-256 and compares it with the manifest (`E-RUN-006`).
 
@@ -27,6 +27,7 @@ Performance targets on the reference configuration with tuning disabled, measure
 
 ## 4. Interruption and failure (NFR-OPS-03)
 * SIGINT/SIGTERM: the current stage is marked `failed` with `E-RUN-005`, the lock is released, the process exits with code 130.
+* SIGKILL cannot be handled: the stage stays `running` and the lock stays held by the dead process. The next invocation with `--run-id` reclaims the lock (`W-RUN-001`) and retries the stage.
 * Unexpected exceptions: `E-INT-001`, full traceback in the daily log, user-facing message without traceback, exit code 1.
 * A failed stage can be retried with `--run-id` (FR-RUN-03).
 

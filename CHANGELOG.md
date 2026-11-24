@@ -5,7 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-11-24
+
+First release with every stage implemented and all 252 acceptance scenarios bound. The engine version moves from 0.1.0 to 2.5.0: FR-VER-01 requires the engine major version to equal the configuration major version, and the engine reads configuration contract 2.5.
+
 ### Specifications (`specs/`)
+- NFR-OPS-01: once an artifact is complete, temporary files that a killed process left for it are removed, so retrying a stage leaves none behind. NFR-OPS-03 now describes SIGKILL: the stage stays `running` and the next `--run-id` invocation reclaims the lock (`W-RUN-001`) and retries the stage. The "Artifacts are written atomically" scenario needed both rules.
+- ADR-008 §4: the engine keeps a deprecation table that moves each deprecated key to its replacement before schema validation (`W-CFG-002`). When both keys are given, the replacement wins. Contract 2.5 deprecates no key.
+- Step catalogue: meanings for the kill, retry and peak-memory steps.
 - `report-structure.md`: the EDA Data Quality section also lists rare categorical labels. SEC-08 requires a category label to appear escaped in the EDA report, but no section showed category labels.
 - Two EDA scenarios contradicted FR-VIS-02 and FR-EDA-03, which apply their row thresholds to the analysed rows (80% of the dataset). The large-data chart scenarios now use 70,000 rows instead of 60,000, so that Train+Val exceeds `max_plot_rows` = 50,000. The D'Agostino-Pearson example now uses 7,000 rows instead of 6,000, so that Train+Val exceeds 5,000.
 - Lifecycle specification 2.5 (configuration contract `2.5`, additive): optional `exclude_from_training` on variables and derived features. FR-HITL-02 and FR-FE-05 let overrides exclude a feature, but the base schema had no such key, so the merged configuration failed with `E-CFG-002`. Fixtures and the `E-CFG-015` scenario now use 2.5.
@@ -57,6 +64,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `pyproject.toml` declares runtime dependencies and the build system; `.gitignore` ignores root-level pipeline outputs.
 
 ### Implementation (`src/`)
+- Engine version 2.5.0 (`pyproject.toml`, `ml_cycle.__version__`).
+- Deprecated configuration keys (FR-VER-02): `loader.DEPRECATED_KEYS` maps each deprecated key to its replacement. The loader rewrites the key and records `W-CFG-002` naming both keys and the version that removes the old one. The table is empty in contract 2.5.
+- SIGTERM is handled like SIGINT while stages run: the stage fails with `E-RUN-005` and the process exits with code 130 (NFR-OPS-03).
+- Atomic writes remove leftover `.<name>.tmp-<pid>` files of the same target once it is complete (NFR-OPS-01).
+- `--help` returns exit code 0 from `main()` instead of raising `SystemExit`, so `main` always returns an exit code.
 - Ingestion parses numeric text with correct rounding. pandas' string parser returned about one value in four of a 17-digit text one ulp off, so the same text could give different floats in training and inference.
 - **Predict stage** (§8.3, FR-PRD-01…05, SEC-01, SEC-10, FR-VER-03):
   - `--stage predict` creates an inference run (`kind: inference`) whose manifest records the bundle path, its SHA-256 and the source run. The bundle comes from `--model` or `prediction.model_bundle`, the data from `--input` or `prediction.input_data`; neither given is `E-CLI-001`. Configuration notices concern training and are not carried into the run, and the feature plugin module is not required: the bundle embeds it.
@@ -94,6 +106,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Moved the layout into the `ml_cycle` package (`src/ml_cycle/`) and renamed `use-cases` to `use_cases` (ADR-004).
 
 ### Tests (`tests/`)
+- Bound the last 10 scenarios; all 252 are bound. In `test_validate_scenarios.py`: the daily log across runs, the CLI module contract, deprecated keys and the SEC-09 XML-bomb spreadsheet. In `test_train_scenarios.py`: atomic writes after a kill, documented defaults, registry determinism settings, HITL overrides and leakage governance, the manifest never left `running`, and SIGINT (exit 130). Added `tests/unit/test_operations.py` (deprecation table, cleanup of leftover temporary files).
+- The harness records the estimators each run builds, the run's standard output and, on request, its peak traced memory. It simulates a kill mid-write with an exception the engine does not catch, and a SIGINT with a real signal.
 - Bound 25 scenarios in `tests/acceptance/test_predict_scenarios.py`: `prediction`, plus the feature-engineering and security scenarios that score with a bundle (SEC-01, SEC-10). Added `tests/unit/test_prediction_domain.py` (PSI, version comparison, row handling with a stub bundle).
 - Bound 74 scenarios in `tests/acceptance/test_evaluate_scenarios.py`: `evaluation`, plus the run-lifecycle, CLI, model-training, EDA, leakage, feature-engineering, artifact-output, reproducibility and security scenarios that run the full pipeline. Added `tests/unit/test_evaluation_domain.py` (bootstrap, degradation, bins, residuals, permutation importance, safe bundle loading).
 - Bound 37 scenarios in `tests/acceptance/test_eda_scenarios.py`: `eda-analysis`, `visual-eda` and `hitl-overrides`, plus the run-lifecycle, CLI, leakage and SEC-04 scenarios that need only `validate`, `eda` and `train`. Added `tests/unit/test_eda_domain.py`.

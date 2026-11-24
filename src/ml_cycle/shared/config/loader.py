@@ -28,6 +28,9 @@ SCHEMA = GENERATED / "specs/data/schemas/pipeline_config.schema.json"
 REGISTRY = GENERATED / "specs/behavior/matrices/estimator-registry.csv"
 OUTPUT_DIR_KEYS = ("output_root", "reports_dir", "models_dir", "figures_dir", "temp_parquet_dir", "manifests_dir", "logs_dir")
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+# Deprecated configuration keys (FR-VER-02, ADR-008 §4): dotted mapping path -> (replacement path, the
+# configuration major version that removes it). Contract 2.5 deprecates no key.
+DEPRECATED_KEYS: dict[str, tuple[str, str]] = {}
 
 
 @dataclass
@@ -198,6 +201,28 @@ def _output_dir_findings(paths: dict[str, Path]) -> list[Finding]:
     return findings
 
 
+def _rewrite_deprecated(cfg: dict[str, Any], notices: Notices) -> None:
+    """Move each deprecated key to its replacement before schema validation, with W-CFG-002.
+
+    When both keys are given the replacement wins; the deprecated value is dropped.
+    """
+    for old, (new, removed_in) in DEPRECATED_KEYS.items():
+        *parents, leaf = old.split(".")
+        node: Any = cfg
+        for part in parents:
+            node = node.get(part) if isinstance(node, dict) else None
+        if not isinstance(node, dict) or leaf not in node:
+            continue
+        value = node.pop(leaf)
+        notices.add("W-CFG-002", f"{old} is deprecated and will be removed in configuration version {removed_in}; "
+                                 f"use {new} instead", key=old, replacement=new, removed_in=removed_in)
+        *new_parents, new_leaf = new.split(".")
+        target: Any = cfg
+        for part in new_parents:
+            target = target.setdefault(part, {})
+        target.setdefault(new_leaf, value)
+
+
 def structural_findings(cfg: Any) -> list[Finding]:
     """Schema violations of a configuration mapping; defaults are applied when there are none."""
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
@@ -249,12 +274,15 @@ def load_config(path: Path, inference: bool = False) -> LoadedConfig:
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
     if not isinstance(cfg, dict):
         raise PipelineError.of("E-CFG-002", "<root>: the configuration must be a mapping")
+    notices = Notices()
+    _rewrite_deprecated(cfg, notices)
     structural = _schema_findings(cfg, schema)
     if structural:
         raise PipelineError(structural)
     _apply_defaults(cfg, schema, schema["$defs"])
     base = path.resolve().parent
-    loaded = LoadedConfig(cfg=cfg, path=path.resolve(), base=base, sha256=hashlib.sha256(raw).hexdigest())
+    loaded = LoadedConfig(cfg=cfg, path=path.resolve(), base=base, sha256=hashlib.sha256(raw).hexdigest(),
+                          notices=notices)
     semantic_check(loaded, inference)
     for key in ("custom_metrics_module",):
         rel = cfg["paths"].get(key)
