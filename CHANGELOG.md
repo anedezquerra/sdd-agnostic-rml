@@ -57,6 +57,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `pyproject.toml` declares runtime dependencies and the build system; `.gitignore` ignores root-level pipeline outputs.
 
 ### Implementation (`src/`)
+- Ingestion parses numeric text with correct rounding. pandas' string parser returned about one value in four of a 17-digit text one ulp off, so the same text could give different floats in training and inference.
+- **Predict stage** (§8.3, FR-PRD-01…05, SEC-01, SEC-10, FR-VER-03):
+  - `--stage predict` creates an inference run (`kind: inference`) whose manifest records the bundle path, its SHA-256 and the source run. The bundle comes from `--model` or `prediction.model_bundle`, the data from `--input` or `prediction.input_data`; neither given is `E-CLI-001`. Configuration notices concern training and are not carried into the run, and the feature plugin module is not required: the bundle embeds it.
+  - The bundle is loaded through the same checks as `evaluate` (`E-PRD-001`, `E-SEC-002`, `E-PRD-006`). The inference data is read and ingested with the rules frozen in the bundle (sentinels, coercion, timezone, declared categories). Missing inputs are `E-PRD-002`, no rows `E-PRD-005`, the target is ignored (`W-PRD-002`) and other columns follow `prediction.unknown_columns` (`W-PRD-001` / `E-PRD-003`).
+  - Every row is scored in input order. Out-of-range values follow `out_of_range_action`, with `drop_row` applied as `coerce_to_nan` (`W-PRD-003`, `had_out_of_range`). Non-finite predictions are `E-PRD-004` with their `row_index`.
+  - Audit: unseen categories (`W-PRD-005`), PSI against the bundle's training profiles for every input and derived feature (`W-PRD-004`), the share of predictions outside the training target range (`I-PRD-001`), scikit-learn and estimator library versions (`W-PRD-006`) and the leakage audit.
+  - Outputs: `<run_id>-predictions.parquet` and `<run_id>-inference-audit.json`.
 - **Evaluate stage** (§7, FR-EVL-01…04, SEC-01, SEC-10, FR-VER-03):
   - Bundles are loaded only after their `.sha256` sidecar matches (`E-PRD-001`, `E-SEC-002`). A probe unpickle reads the schema version (`E-PRD-006` outside ADR-008), then embedded plugin sources are registered after their own SHA-256 check, so edited plugin code never runs. The manifest hash is checked too (`E-RUN-006`).
   - The configuration comes from the champion bundle's `config_snapshot`, so HITL overrides apply. Baseline and champion (or one `baseline_champion`) are scored on the refitted Train+Val rows, CV means and Test, with undefined metrics (`W-EVL-005`, `W-EVL-006`), MAPE zero targets (`W-EVL-001`) and custom-metric failures (`W-PLG-001`).
@@ -87,6 +94,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Moved the layout into the `ml_cycle` package (`src/ml_cycle/`) and renamed `use-cases` to `use_cases` (ADR-004).
 
 ### Tests (`tests/`)
+- Bound 25 scenarios in `tests/acceptance/test_predict_scenarios.py`: `prediction`, plus the feature-engineering and security scenarios that score with a bundle (SEC-01, SEC-10). Added `tests/unit/test_prediction_domain.py` (PSI, version comparison, row handling with a stub bundle).
 - Bound 74 scenarios in `tests/acceptance/test_evaluate_scenarios.py`: `evaluation`, plus the run-lifecycle, CLI, model-training, EDA, leakage, feature-engineering, artifact-output, reproducibility and security scenarios that run the full pipeline. Added `tests/unit/test_evaluation_domain.py` (bootstrap, degradation, bins, residuals, permutation importance, safe bundle loading).
 - Bound 37 scenarios in `tests/acceptance/test_eda_scenarios.py`: `eda-analysis`, `visual-eda` and `hitl-overrides`, plus the run-lifecycle, CLI, leakage and SEC-04 scenarios that need only `validate`, `eda` and `train`. Added `tests/unit/test_eda_domain.py`.
 - Added `tests/integration/test_hitl_overrides.py` (22 tests) covering every `hitl-overrides.feature` scenario through a validate run continued by `train`. The scenarios themselves start from a completed `eda` stage and are bound when it lands.

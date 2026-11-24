@@ -1,8 +1,7 @@
 """Command-line adapter: argument handling, run lifecycle and exit codes (spec §2.1–2.5).
 
-This engine version implements the validate, eda, train and evaluate stages and run continuation
-(``--run-id``, FR-RUN-03). The predict stage is entered and then stops with E-INT-001 naming it as not
-implemented yet.
+This engine version implements every stage: validate, eda, train and evaluate in training runs, with run
+continuation (``--run-id``, FR-RUN-03), and predict in separate inference runs (``kind: inference``, §8.3).
 """
 
 from __future__ import annotations
@@ -21,6 +20,7 @@ import pandas as pd
 
 from ml_cycle.adapters.inbound.eda_stage import run_eda_stage
 from ml_cycle.adapters.inbound.evaluate_stage import run_evaluate_stage
+from ml_cycle.adapters.inbound.predict_stage import run_predict_stage
 from ml_cycle.adapters.inbound.train_stage import run_train_stage
 from ml_cycle.adapters.outbound.files import atomic_write_bytes, atomic_write_parquet, read_dataset, sha256_file
 from ml_cycle.adapters.outbound.run_store import RunStore, check_manifest_version, new_manifest, verified_artifacts
@@ -68,6 +68,13 @@ def _flag_problem(mode: str, run_id: str | None) -> str | None:
     return None
 
 
+def _predict_problem(cfg: dict[str, Any], model: Path | None, input_data: Path | None) -> str | None:
+    prediction = cfg.get("prediction") or {}
+    missing = [flag for flag, given, key in (("--model", model, "model_bundle"), ("--input", input_data, "input_data"))
+               if given is None and not prediction.get(key)]
+    return f"mode predict needs {' and '.join(missing)} (or prediction.model_bundle / prediction.input_data)"         if missing else None
+
+
 class _Writer:
     """ArtifactWriter that stores Parquet files atomically and records them in the stage entry."""
 
@@ -108,7 +115,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.stage and (problem := _flag_problem(args.stage, args.run_id)):
         return _usage_failure(config_log, problem)
     try:
-        loaded = load_config(args.config)
+        loaded = load_config(args.config, inference=args.stage == "predict")
     except PipelineError as exc:
         for finding in exc.findings:
             config_log.finding(finding, stage="validate")
@@ -117,29 +124,40 @@ def main(argv: list[str] | None = None) -> int:
     mode = args.stage or loaded.cfg["project"]["execution_mode"]
     if problem := _flag_problem(mode, args.run_id):
         return _usage_failure(log, problem)
+    if mode == "predict" and (problem := _predict_problem(loaded.cfg, args.model, args.input)):
+        return _usage_failure(log, problem)
     if args.stage and args.stage != loaded.cfg["project"]["execution_mode"]:
         loaded.notices.add("W-CLI-001", f"--stage {args.stage} overrides execution_mode {loaded.cfg['project']['execution_mode']}",
                            stage=args.stage, execution_mode=loaded.cfg["project"]["execution_mode"])
     if args.run_id:
         return _run_continue(loaded, mode, args.run_id, log)
-    return _run_new(loaded, mode, log)
+    return _run_new(loaded, mode, log, {"model": args.model, "input_data": args.input})
 
 
-def _run_new(loaded: LoadedConfig, mode: str, log: DailyLog) -> int:
+def _run_new(loaded: LoadedConfig, mode: str, log: DailyLog, invocation: dict[str, Any]) -> int:
+    """Create a run and execute the mode's stages. A predict run is an inference run (kind ``inference``):
+    configuration notices concern training, so only the invocation's own notices are carried into it."""
     cfg = loaded.cfg
     store = RunStore(loaded.paths["manifests_dir"])
+    notices = loaded.notices
+    if mode == "predict":
+        notices = Notices()
+        notices.items += [f for f in loaded.notices.items if f.code in CLI_NOTICES]
     try:
-        run_id = store.create_run(new_manifest(
+        manifest = new_manifest(
             project_name=cfg["project"]["name"], config_sha256=loaded.sha256, resolved_config=cfg,
             custom_metrics_sha256=loaded.module_hashes.get("custom_metrics_module"),
-            feature_plugins_sha256=loaded.module_hashes.get("plugins_module")))
+            feature_plugins_sha256=loaded.module_hashes.get("plugins_module"))
+        if mode == "predict":
+            manifest["kind"] = "inference"
+        run_id = store.create_run(manifest)
         manifest = store.load(run_id)
-        lock = store.acquire_lock(run_id, loaded.notices)
+        lock = store.acquire_lock(run_id, notices)
     except PipelineError as exc:
         for finding in exc.findings:
             log.finding(finding)
         return exit_code_for(exc.code)
-    return _execute(loaded, store, manifest, STAGE_SEQUENCE[mode], loaded.notices, log, lock)
+    return _execute(loaded, store, manifest, STAGE_SEQUENCE[mode], notices, log, lock, invocation)
 
 
 def _run_continue(loaded: LoadedConfig, stage: str, run_id: str, log: DailyLog) -> int:
@@ -196,6 +214,7 @@ class _StageContext:
     entry: dict[str, Any]
     notices: Notices
     log: DailyLog
+    invocation: dict[str, Any]
 
     @property
     def run_id(self) -> str:
@@ -203,7 +222,7 @@ class _StageContext:
 
 
 def _execute(loaded: LoadedConfig, store: RunStore, manifest: dict[str, Any], stages: list[str],
-             first_notices: Notices, log: DailyLog, lock: Path) -> int:
+             first_notices: Notices, log: DailyLog, lock: Path, invocation: dict[str, Any] | None = None) -> int:
     """Run stages in order, keeping the manifest current; always leaves no stage running and the lock released."""
     stage, notices = stages[0], first_notices
     try:
@@ -216,7 +235,7 @@ def _execute(loaded: LoadedConfig, store: RunStore, manifest: dict[str, Any], st
                                      "warnings": []}
             manifest["stages"][stage] = entry
             store.save(manifest)
-            STAGE_RUNNERS[stage](_StageContext(stage, loaded, manifest, entry, notices, log))
+            STAGE_RUNNERS[stage](_StageContext(stage, loaded, manifest, entry, notices, log, invocation or {}))
             entry.update(status="completed", finished_at=_now(), warnings=notices.codes())
             for finding in notices.items:
                 log.finding(finding, run_id=manifest["run_id"], stage=stage)
@@ -264,11 +283,6 @@ def stage_inputs(stage: str, manifest: dict[str, Any]) -> list[dict[str, Any]]:
     return []
 
 
-def _stage_not_implemented(ctx: _StageContext) -> None:
-    stage_inputs(ctx.stage, ctx.manifest)
-    raise NotImplementedError(f"stage {ctx.stage} is not implemented in this engine version")
-
-
 def _stage_eda(ctx: _StageContext) -> None:
     inputs = stage_inputs("eda", ctx.manifest)
     run_eda_stage(ctx.loaded, ctx.manifest, ctx.entry, ctx.notices, ctx.log, inputs,
@@ -287,9 +301,15 @@ def _stage_evaluate(ctx: _StageContext) -> None:
                        _Writer(ctx.loaded.paths["temp_parquet_dir"], ctx.run_id, ctx.entry))
 
 
+def _stage_predict(ctx: _StageContext) -> None:
+    run_predict_stage(ctx.loaded, ctx.manifest, ctx.entry, ctx.notices, ctx.log,
+                      _Writer(ctx.loaded.paths["temp_parquet_dir"], ctx.run_id, ctx.entry),
+                      ctx.invocation.get("model"), ctx.invocation.get("input_data"))
+
+
 STAGE_RUNNERS: dict[str, Callable[[_StageContext], None]] = {
     "validate": _stage_validate, "eda": _stage_eda, "train": _stage_train,
-    "evaluate": _stage_evaluate, "predict": _stage_not_implemented,
+    "evaluate": _stage_evaluate, "predict": _stage_predict,
 }
 
 

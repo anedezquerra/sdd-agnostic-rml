@@ -207,18 +207,29 @@ def structural_findings(cfg: Any) -> list[Finding]:
     return findings
 
 
-def semantic_check(loaded: LoadedConfig) -> None:
-    """Run every data-free rule on ``loaded.cfg``; collect notices and raise all errors together."""
+def _bundle_supplied(code: str, message: str) -> bool:
+    """Feature-plugin findings that do not apply at inference: bundles embed their plugin source (FR-FE-06)."""
+    return code in ("E-PLG-005", "E-PLG-006", "E-PLG-007") or (code == "E-SEC-001" and message.startswith("plugins_module"))
+
+
+def semantic_check(loaded: LoadedConfig, inference: bool = False) -> None:
+    """Run every data-free rule on ``loaded.cfg``; collect notices and raise all errors together.
+
+    With ``inference`` the feature plugin module is not required: the predict stage resolves plugin
+    classes from the source embedded in the bundle.
+    """
     cfg, base = loaded.cfg, loaded.base
     findings: list[Finding] = []
     for line in config_semantics(cfg, base, GENERATED):
         code, _, message = line.partition(": ")
+        if inference and _bundle_supplied(code, message):
+            continue
         if code.startswith("E-"):
             findings.append(Finding(code, message))
         else:
             loaded.notices.add(code, message)
     if not any(f.code.startswith(("E-PLG", "E-SEC")) for f in findings):
-        findings += _plugin_findings(cfg, base)
+        findings += [f for f in _plugin_findings(cfg, base) if not (inference and _bundle_supplied(f.code, f.message))]
     findings += _estimator_param_findings(cfg)
     loaded.paths = {k: (base / v) for k, v in cfg["paths"].items()}
     findings += _output_dir_findings(loaded.paths)
@@ -226,8 +237,11 @@ def semantic_check(loaded: LoadedConfig) -> None:
         raise PipelineError(findings)
 
 
-def load_config(path: Path) -> LoadedConfig:
-    """Load and fully validate a configuration; raise PipelineError with every violation found."""
+def load_config(path: Path, inference: bool = False) -> LoadedConfig:
+    """Load and fully validate a configuration; raise PipelineError with every violation found.
+
+    ``inference`` (the predict stage) does not require the feature plugin module (see ``semantic_check``).
+    """
     if not path.is_file():
         raise PipelineError.of("E-CLI-001", f"configuration file {path} does not exist")
     raw = path.read_bytes()
@@ -241,10 +255,12 @@ def load_config(path: Path) -> LoadedConfig:
     _apply_defaults(cfg, schema, schema["$defs"])
     base = path.resolve().parent
     loaded = LoadedConfig(cfg=cfg, path=path.resolve(), base=base, sha256=hashlib.sha256(raw).hexdigest())
-    semantic_check(loaded)
+    semantic_check(loaded, inference)
     for key in ("custom_metrics_module",):
         rel = cfg["paths"].get(key)
         loaded.module_hashes[key] = hashlib.sha256((base / rel).read_bytes()).hexdigest() if rel else None
     plugins = (cfg.get("feature_engineering") or {}).get("plugins_module")
-    loaded.module_hashes["plugins_module"] = hashlib.sha256((base / plugins).read_bytes()).hexdigest() if plugins else None
+    plugin_file = base / plugins if plugins else None
+    loaded.module_hashes["plugins_module"] = (hashlib.sha256(plugin_file.read_bytes()).hexdigest()
+                                              if plugin_file is not None and plugin_file.is_file() else None)
     return loaded

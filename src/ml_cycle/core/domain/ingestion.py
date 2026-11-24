@@ -96,9 +96,19 @@ def _normalize_sentinels(frame: pd.DataFrame, sentinels: list[Any]) -> dict[str,
 
 
 def _to_numeric(series: pd.Series, decimal: str) -> pd.Series:
+    """Numbers as float64, missing where unparseable.
+
+    pandas decides what parses, but its string parser is not correctly rounded (about one value in four
+    of a 17-digit text comes back one ulp off), so accepted text is re-parsed with Python's ``float``,
+    which is: the same text always gives the same float, in training and at inference.
+    """
     if decimal != ".":
         series = series.map(lambda x: x.replace(decimal, ".") if isinstance(x, str) else x)
-    return pd.to_numeric(series, errors="coerce").astype("float64")
+    values = pd.to_numeric(series, errors="coerce").astype("float64")
+    text = series.map(lambda x: isinstance(x, str)).to_numpy(dtype=bool) & values.notna().to_numpy()
+    if text.any():
+        values[text] = [float(x) for x in series[text]]
+    return values
 
 
 def _coerce_numeric(name: str, series: pd.Series, decimal: str, notices: Notices) -> pd.Series:
