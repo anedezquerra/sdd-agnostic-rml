@@ -1111,7 +1111,9 @@ def write_instructions(wb: Workbook, keys: list[Key], fingerprint: str) -> None:
         ("step", "2. Column_Dictionary: one row per dataset column (type, role, acquisition time, cleaning).", "Column_Dictionary"),
         ("step", "3. Section sheets from 'project' to 'prediction': fill the keys you want to set.", "project"),
         ("step", "4. Table sheets for repeated entries: derived features, charts, candidates, search spaces, custom metrics.", "Candidates"),
-        ("step", "5. Write pipeline_config.yaml from the answers, then run: python -m ml_cycle.cli --config pipeline_config.yaml --stage validate", None),
+        ("step", "5. Convert: python tools/scripts/intake_to_config.py <this file>.xlsx -o pipeline_config.yaml "
+                 "(reports unreadable cells by sheet and cell, then checks the YAML with every data-free rule).", None),
+        ("step", "6. Run: python -m ml_cycle.cli --config pipeline_config.yaml --stage validate", None),
         ("blank", "", None),
         ("h", "Conventions", None),
         ("text", "Blank cell = the documented default (Default column). Keys without a default that are left blank are omitted.", None),
@@ -1155,6 +1157,8 @@ def write_instructions(wb: Workbook, keys: list[Key], fingerprint: str) -> None:
         ("text", "HITL overrides (paths.hitl_overrides) are a separate YAML written after the eda stage "
                  "(specs/data/schemas/hitl_overrides.schema.json, ADR-006). Use exclude_from_training here "
                  "only for exclusions known up front.", None),
+        ("text", "To start from an existing configuration: python tools/scripts/intake_to_config.py "
+                 "--prefill pipeline_config.yaml -o filled.xlsx", None),
         ("text", "Regenerate this workbook after any schema change: python tools/generators/make_intake_template.py "
                  "(add --check to verify coverage).", None),
         ("text", f"Schema fingerprint: {fingerprint}", None),
@@ -1221,7 +1225,8 @@ def outlier_weight_formula(wb: Workbook, keys: list[Key]) -> None:
     wb.defined_names["_outlier_weight_sum"] = DefinedName("_outlier_weight_sum", attr_text="+".join(terms))
 
 
-def build(output: Path = OUTPUT) -> Path:
+def build_workbook() -> Workbook:
+    """The blank intake workbook, in memory."""
     schema = load_schema()
     keys = schema_keys(schema)
     missing = [k.path for k in keys if not k.description]
@@ -1252,8 +1257,12 @@ def build(output: Path = OUTPUT) -> Path:
     wb.active = 0
     wb.properties.title = "Pipeline configuration intake template"
     wb.properties.creator = "tools/generators/make_intake_template.py"
+    return wb
+
+
+def build(output: Path = OUTPUT) -> Path:
     output.parent.mkdir(parents=True, exist_ok=True)
-    wb.save(output)
+    build_workbook().save(output)
     return output
 
 

@@ -7,9 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Tooling
 - `tools/generators/make_intake_template.py` (`make intake-template`) generates `assets/pipeline_config_intake_template.xlsx`, an Excel intake questionnaire for a new dataset: instructions with live checks, a dataset profile, one sheet per top-level configuration section with one row per key (description, type, required, default, allowed values as dropdowns, constraints, rules), a column dictionary for `variables` and tables for derived features, charts, candidates, search spaces and custom metrics. `--check` verifies that every key of the configuration schema is covered and that the workbook matches the current schema.
+- `tools/scripts/intake_to_config.py` converts a filled intake workbook into `pipeline_config.yaml`, reporting unreadable cells by sheet and cell and checking the result with the schema and every data-free rule; `--prefill` writes a workbook from an existing configuration.
 
 ### Tests (`tests/`)
-- `tests/contract/test_intake_template.py`: the intake workbook covers every configuration schema key and was generated from the current schema.
+- `tests/contract/test_intake_template.py`: the intake workbook covers every configuration schema key and was generated from the current schema; the reference configuration round-trips through the converter unchanged.
 
 ## [2.5.0] - 2026-11-24
 

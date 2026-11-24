@@ -33,7 +33,7 @@ Exit codes: `0` success (warnings allowed), `1` error, `2` usage error, `130` in
 
 ## Configuring a new dataset
 
-Fill in [`assets/pipeline_config_intake_template.xlsx`](./assets/pipeline_config_intake_template.xlsx) first: it asks for the dataset profile, one row per column and every configuration key with its default and allowed values, then write `pipeline_config.yaml` from the answers. The workbook is generated from the configuration schema; regenerate it with `make intake-template` after a schema change.
+Fill in [`assets/pipeline_config_intake_template.xlsx`](./assets/pipeline_config_intake_template.xlsx) first: it asks for the dataset profile, one row per column and every configuration key with its default and allowed values, then convert it with `python tools/scripts/intake_to_config.py filled.xlsx -o pipeline_config.yaml`, which also checks the result against every configuration rule (`--prefill pipeline_config.yaml -o filled.xlsx` goes the other way). The workbook is generated from the configuration schema; regenerate it with `make intake-template` after a schema change.
 
 ## Key Documents
 * **[STRUCTURE.md](./STRUCTURE.md)**: Complete directory-by-directory architecture guide (every folder explained).
