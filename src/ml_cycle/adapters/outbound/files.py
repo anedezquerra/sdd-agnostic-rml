@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import glob
 import hashlib
 import io
 import json
@@ -17,6 +18,7 @@ import pyarrow.parquet as pq
 from ml_cycle.shared.errors import PipelineError
 
 XLSX_MAX_EXPANSION = 20
+TMP_PREFIX = "."  # temporary files are hidden siblings: .<name>.tmp-<pid>
 
 
 def sha256_file(path: Path) -> str:
@@ -30,15 +32,19 @@ def sha256_file(path: Path) -> str:
 def atomic_write_bytes(path: Path, data: bytes) -> str:
     """Write via a temporary file in the same directory, then rename over the target.
 
-    Returns the SHA-256 of the bytes written, so callers never reopen the file to hash it.
+    Temporary files that a killed process left for the same target are removed once the target is
+    complete, so retrying a stage leaves no debris (NFR-OPS-01). Returns the SHA-256 of the bytes
+    written, so callers never reopen the file to hash it.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}")
+    tmp = path.with_name(f"{TMP_PREFIX}{path.name}.tmp-{os.getpid()}")
     with tmp.open("wb") as fh:
         fh.write(data)
         fh.flush()
         os.fsync(fh.fileno())
     os.replace(tmp, path)
+    for stale in path.parent.glob(f"{TMP_PREFIX}{glob.escape(path.name)}.tmp-*"):
+        stale.unlink(missing_ok=True)
     return hashlib.sha256(data).hexdigest()
 
 

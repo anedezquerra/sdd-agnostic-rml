@@ -1,6 +1,7 @@
-"""Scenarios that exercise the train stage (engine 0.2): bound to the shared step definitions.
+"""Scenarios that exercise the train stage, bound to the shared step definitions.
 
-Scenarios that start from an eda run are in test_eda_scenarios.py; those that need evaluate or predict are bound when those land.
+Scenarios that start from an eda run are in test_eda_scenarios.py; those that need evaluate or predict are in
+test_evaluate_scenarios.py and test_predict_scenarios.py.
 
 Each train run on the reference configuration fits five models on five folds, so this module is slow.
 """
@@ -15,6 +16,10 @@ from pytest_bdd import scenario
 FEATURES = Path(__file__).resolve().parents[2] / "specs/behavior/features"
 
 TRAIN_SCENARIOS: dict[str, list[str]] = {
+    "config-validation.feature": [
+        "Omitted options take the documented defaults",
+        "Registry determinism settings are applied",
+    ],
     "model-training.feature": [
         "The baseline is trained before any candidate",
         "All models are scored on identical folds",
@@ -68,14 +73,18 @@ TRAIN_SCENARIOS: dict[str, list[str]] = {
         "Partition assignment is reproducible and seed-dependent",
     ],
     "leakage-prevention.feature": [
+        "HITL overrides cannot relax leakage governance",
         "Blocking after_target variables from training",
         "near_target metadata needs no opt-in",
     ],
     "artifact-output.feature": [
+        "Artifacts are written atomically",
         "Bundles have the required structure",
         "Every bundle has a matching integrity sidecar",
     ],
     "run-lifecycle.feature": [
+        "The manifest is never left in a running state",
+        "Interruptions are recorded and exit with code 130",
         "Completed stages are immutable",
         "Failed stages can be retried",
         "Stale locks from dead processes are reclaimed",

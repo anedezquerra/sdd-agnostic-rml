@@ -155,7 +155,7 @@ Run aliases such as `"R1"` name runs created earlier in the same scenario or its
 | `the train stage receives SIGINT while fitting` | |
 | `the train stage will be interrupted by an unexpected exception` | |
 | `an estimator raises an unexpected exception outside the fitting guard` | |
-| `the process is killed while a bundle is being written` | |
+| `the process is killed while a bundle is being written` | Runs `train` and stops it half-way through writing the baseline bundle, as SIGKILL would: no bookkeeping, and the lock is left to a dead process. |
 
 ## Actions
 
@@ -249,7 +249,7 @@ Run aliases such as `"R1"` name runs created earlier in the same scenario or its
 | `every file the run wrote is inside its configured directory` | |
 | `no file is written outside logs_dir` | |
 | `no file named {string} exists unless it is complete` | |
-| `no temporary file remains after the stage is retried` | |
+| `no temporary file remains after the stage is retried` | Retries `train` with `--run-id`, then checks the project tree. |
 | `logs_dir contains a single {string} for that day` | |
 | `it contains events from both run_ids` | |
 | `every event line has a timestamp, run_id, stage, level and message` | |
@@ -259,7 +259,7 @@ Run aliases such as `"R1"` name runs created earlier in the same scenario or its
 | `no code from the configuration is executed` | |
 | `the module is not imported` | |
 | `no network connection is attempted` | |
-| `peak memory stays below {int} MB` | |
+| `peak memory stays below {int} MB` | Peak Python allocation traced during the run (`tracemalloc`). |
 | `the parsed value is the number {number}` | |
 
 ## Outcomes: data, partitions and preprocessing

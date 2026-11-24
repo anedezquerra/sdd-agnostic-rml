@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sdd-ml-regression"
-version = "0.1.0"
+version = "2.5.0"
 description = "Spec-driven, dataset-agnostic regression pipeline (engine package: ml_cycle)"
 readme = "README.md"
 requires-python = ">=3.11"
