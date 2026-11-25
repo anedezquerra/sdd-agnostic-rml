@@ -1,7 +1,7 @@
 # Software Requirements & Architecture Specification: Dataset-Agnostic Regression ML Lifecycle
 
-**Document Version:** 2.5 (adds `exclude_from_training` on variables and derived features, the key HITL overrides use to remove a feature)  
-**Configuration Contract Version:** `2.5` (`project.config_version`; compatibility rules in §2.6)  
+**Document Version:** 2.6 (adds `CatBoostRegressor` and `NGBRegressor` to the estimator registry)  
+**Configuration Contract Version:** `2.6` (`project.config_version`; compatibility rules in §2.6)  
 **Target Domain:** Tabular Supervised Regression (Dataset- & Algorithm-Agnostic)  
 **Primary Paradigm:** Configuration-Driven, Contract-First, Leakage-Safe ML Pipeline  
 
@@ -113,7 +113,7 @@ Every run requires a YAML configuration. Its structure is defined by `specs/data
 
 ```yaml
 project:
-  config_version: "2.5" # Configuration contract version (E-CFG-015 if unsupported)
+  config_version: "2.6" # Configuration contract version (E-CFG-015 if unsupported)
   name: "agnostic_regression_cycle"
   description: "End-to-end regression pipeline specification"
   random_state: 42
@@ -541,7 +541,7 @@ EDA is descriptive and covers declared variables and derived features (FR-FE-05)
   * Persist full test-set predictions, raw residuals ($y - \hat{y}$), absolute errors, percentage errors, and target-quantile bin assignments for baseline and champion to `<run_id>-test-residuals.parquet` (`specs/data/contracts/test-residuals-schema.md`).
   * Generate mandatory diagnostic plots for the champion: **Actual vs. Predicted**, **Residuals vs. Predicted**, **Residual Distribution & Q-Q Plot**, and **Error Boxplot by Target Decile**.
   * Output a table of the `top_n_worst_errors` by absolute error (with `id` columns and the values of the 5 most important features) inside the Markdown evaluation report, with all values escaped (SEC-08).
-  * When `compute_permutation_importance: true`, compute permutation importance on the Test set by permuting **raw input columns** through the full pipeline (seeded); when `compute_shap: true`, compute SHAP values for tree-based champions and skip with `W-EVL-002` otherwise.
+  * When `compute_permutation_importance: true`, compute permutation importance on the Test set by permuting **raw input columns** through the full pipeline (seeded); when `compute_shap: true`, compute SHAP values for tree-based champions that have a SHAP explainer (LightGBM, XGBoost and CatBoost natively; scikit-learn trees through the optional `shap` package) and skip with `W-EVL-002` otherwise (including `NGBRegressor`, whose trees model distribution parameters).
 
 ---
 

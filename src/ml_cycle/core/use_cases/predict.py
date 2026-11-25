@@ -204,7 +204,7 @@ class Predictor:
                                           f"fall outside the training target range [{target_range['min']}, "
                                           f"{target_range['max']}]", share=share, count=int(outside.sum()))
         bundle_versions = {lib: v for lib, v in (self.meta.get("library_versions") or {}).items()
-                           if lib in ("scikit-learn", "lightgbm", "xgboost")}
+                           if lib in ("scikit-learn", "lightgbm", "xgboost", "catboost", "ngboost")}
         compared = {lib: runtime_versions.get(lib) for lib in bundle_versions}
         audit["versions"] = {"bundle": bundle_versions, "runtime": compared}
         differing = compare_versions(bundle_versions, compared)

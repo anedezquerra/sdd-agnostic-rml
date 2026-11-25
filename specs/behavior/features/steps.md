@@ -37,6 +37,7 @@ Run aliases such as `"R1"` name runs created earlier in the same scenario or its
 | `the configuration declares a variable {string} of type {string} with dependency {string} and acquisition_time {string}` | |
 | `every independent variable is declared with dependency {string}` | |
 | `a candidate {string} with estimator {string} and a declared variable of type {string}` | |
+| `a candidate {string} with estimator {string} and a search space, added to the base estimators of {string}` | Small static params and a per-estimator search space (`CatBoostRegressor`, `NGBRegressor`), so `E-CFG-013` checks both. |
 | `a derived feature {string} with operation {string} on inputs {list}` | Appended to `feature_engineering.derived_features`. |
 | `a derived feature {string} with operation {string} on inputs {list} and params {mapping}` | |
 | `a derived feature {string} with operation {string} on inputs {list} declared before derived feature {string}` | |
@@ -373,7 +374,9 @@ Run aliases such as `"R1"` name runs created earlier in the same scenario or its
 | `the {string} estimator inside {string} uses the best parameters of the {string} study` | |
 | `{string} was trained with base estimators {list}` | |
 | `the fitted {string} estimator has deterministic=True and force_row_wise=True` | |
-| `every fitted estimator with a seed parameter has random_state {int}` | |
+| `every fitted estimator with a seed parameter has random_state {int}` | The registry seed parameter (`random_seed` for CatBoost). |
+| `the cv metrics of both runs are equal to 6 decimal places` | Every model, fold and metric of the two runs of the scenario. |
+| `no {string} directory exists in the working directory` | |
 | `the result equals {number} to 6 decimal places` | |
 | `{string} was called with under_weight {number} and over_weight {number}` | |
 | `{string} is reported as NaN` | |

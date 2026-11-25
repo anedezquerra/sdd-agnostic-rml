@@ -27,7 +27,7 @@ The saved `.pkl` file MUST deserialize into a dictionary with exactly these keys
    * `target` (str): target column name
    * `target_range` (dict): `{"min": float, "max": float}` of the Train+Val target, for extrapolation reporting
    * `engine_version` (str): installed `ml_cycle` version
-   * `library_versions` (dict): at least `python`, `scikit-learn`, `numpy`, `pandas`, `joblib`, plus the estimator's library (`lightgbm`, `xgboost`) when used
+   * `library_versions` (dict): at least `python`, `scikit-learn`, `numpy`, `pandas`, `joblib`, plus the estimator's library (`lightgbm`, `xgboost`, `catboost`, `ngboost`) when used
    * `metrics` (dict): `{"cv": {metric: {"mean": float, "std": float}} | null, "validation": {metric: float} | null}`, the selection-time scores. Test metrics are produced later by `evaluate` and live in the evaluation report and test-residuals artifact, never in the bundle, because bundles are immutable once hashed.
 
 5. `plugins` (list, empty when no feature plugin module is configured): one entry `{"module_name": str, "filename": str, "sha256": str, "source": str}` for `feature_engineering.plugins_module`. Before unpickling (and after the SEC-01 check), the engine registers `source` as module `module_name` so the pipeline's plugin classes resolve from the bundle itself (FR-FE-06, SEC-10).
