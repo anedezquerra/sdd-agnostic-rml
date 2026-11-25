@@ -151,7 +151,7 @@ Executable infrastructure realizing `specs/infrastructure/` and `specs/security/
 Scripts and configurations powering the spec-to-code lifecycle.
 
 * **`tools/linters/`**: Rulesets and configs (Spectral for OpenAPI/AsyncAPI, Buf for Protobuf, GraphQL Inspector, Gherkin linters) enforcing spec quality and backward compatibility.
-* **`tools/generators/`**: Code generation pipelines compiling `specs/` into `src/ml_cycle/generated/` and `docs/rendered/`.
+* **`tools/generators/`**: Code generation pipelines compiling `specs/` into `src/ml_cycle/generated/` and `docs/rendered/`, and the configuration intake workbook in `assets/`.
 * **`tools/validators/`**: CI drift-detection scripts verifying that generated code, schemas, and docs match the current state of `specs/`.
 * **`tools/scripts/`**: Developer productivity scripts, release helpers, and spec changelog generators.
 
@@ -162,3 +162,8 @@ Scripts and configurations powering the spec-to-code lifecycle.
 * **`docs/runbooks/`**: Incident response procedures and operational playbooks linked to alerts in `specs/observability/alerts/`.
 * **`docs/rendered/`**: Auto-built interactive API portals (Redoc / Swagger UI / AsyncAPI HTML) and rendered C4/ERD diagrams (**DO NOT EDIT MANUALLY**).
 * **`docs/releases/`**: Breaking-change migration guides and version release notes.
+
+---
+
+## 8. `assets/` — Templates for Users
+* **`assets/pipeline_config_intake_template.xlsx`**: Excel questionnaire that a data owner fills in for a new dataset to gather everything `pipeline_config.yaml` needs. Generated from the configuration schema by `tools/generators/make_intake_template.py` (`make intake-template`) (**DO NOT EDIT MANUALLY**; regenerate after schema changes).
