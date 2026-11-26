@@ -29,7 +29,7 @@ REGISTRY = GENERATED / "specs/behavior/matrices/estimator-registry.csv"
 OUTPUT_DIR_KEYS = ("output_root", "reports_dir", "models_dir", "figures_dir", "temp_parquet_dir", "manifests_dir", "logs_dir")
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 # Deprecated configuration keys (FR-VER-02, ADR-008 §4): dotted mapping path -> (replacement path, the
-# configuration major version that removes it). Contract 2.5 deprecates no key.
+# configuration major version that removes it). Contract 2.6 deprecates no key.
 DEPRECATED_KEYS: dict[str, tuple[str, str]] = {}
 
 
@@ -163,6 +163,17 @@ def _plugin_findings(cfg: dict[str, Any], base: Path) -> list[Finding]:
     return findings
 
 
+def estimator_parameters(cls: type) -> set[str]:
+    """Constructor parameters of an estimator class.
+
+    ``get_params()`` of a default instance lists them for scikit-learn-style estimators; CatBoost only
+    returns the parameters that were set, so the named ``__init__`` arguments are added.
+    """
+    named = {p.name for p in list(inspect.signature(cls.__init__).parameters.values())[1:]
+             if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)}
+    return set(cls().get_params()) | named
+
+
 def _estimator_param_findings(cfg: dict[str, Any]) -> list[Finding]:
     """Every params / search_spaces key must be a parameter of its estimator (E-CFG-013)."""
     registry = {r["name"]: r for r in csv.DictReader(io.StringIO(REGISTRY.read_text(encoding="utf-8")))}
@@ -176,7 +187,7 @@ def _estimator_param_findings(cfg: dict[str, Any]) -> list[Finding]:
             continue
         module_name, _, cls_name = entry["import_path"].rpartition(".")
         try:
-            valid = set(getattr(importlib.import_module(module_name), cls_name)().get_params())
+            valid = estimator_parameters(getattr(importlib.import_module(module_name), cls_name))
         except Exception:  # noqa: BLE001 - library unavailable: checked again when training
             continue
         unknown = (set(owner.get("params", {})) | set(spaces.get(name, {}))) - valid

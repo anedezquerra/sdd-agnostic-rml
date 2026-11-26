@@ -226,6 +226,13 @@ class Evaluator:
             import xgboost
 
             contributions = estimator.get_booster().predict(xgboost.DMatrix(Xt), pred_contribs=True)
+        elif kind == "CatBoostRegressor":
+            from catboost import Pool
+
+            contributions = estimator.get_feature_importance(Pool(Xt), type="ShapValues")
+        elif kind == "NGBRegressor":
+            reason = (f"the champion {champion.name} ({kind}) has no SHAP explainer for its point predictions "
+                      "(its trees model the distribution parameters)")
         elif kind in SKLEARN_TREES:
             try:
                 import shap  # type: ignore[import-not-found]

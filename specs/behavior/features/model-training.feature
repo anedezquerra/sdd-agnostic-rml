@@ -189,6 +189,22 @@ Feature: Model training, tuning and champion promotion
     When the pipeline runs with stage "train"
     Then the "lightgbm_reg" estimator inside "stacked_ensemble" uses the best parameters of the "lightgbm_reg" study
 
+  @FR-CFG-05 @FR-MOD-03
+  Scenario Outline: CatBoost and NGBoost train as candidates and inside a stacking ensemble, reproducibly
+    Given a candidate "<name>" with estimator "<estimator>" and a search space, added to the base estimators of "stacked_ensemble"
+    When the pipeline runs with stage "train" twice
+    Then both runs exit with code 0
+    And the cv metrics contain 5 folds for the baseline and every enabled candidate
+    And "stacked_ensemble" was trained with base estimators ["random_forest", "lightgbm_reg", "xgboost_reg", "<name>"]
+    And the cv metrics of both runs are equal to 6 decimal places
+    And every fitted estimator with a seed parameter has random_state 42
+    And no "catboost_info" directory exists in the working directory
+
+    Examples:
+      | name         | estimator         |
+      | catboost_reg | CatBoostRegressor |
+      | ngboost_reg  | NGBRegressor      |
+
   @FR-EVL-04
   Scenario: Selection fails when the primary metric is undefined on a fold
     Given the configuration key "modeling.primary_metric" is set to "r2"

@@ -21,7 +21,7 @@ from ml_cycle.shared.errors import Notices, PipelineError
 from ml_cycle.shared.telemetry import DailyLog
 
 FORMATS = {".csv": "csv", ".parquet": "parquet", ".xlsx": "xlsx"}
-COMPARED_LIBRARIES = ("scikit-learn", "lightgbm", "xgboost")
+COMPARED_LIBRARIES = ("scikit-learn", "lightgbm", "xgboost", "catboost", "ngboost")
 
 
 def runtime_versions() -> dict[str, str | None]:

@@ -373,6 +373,30 @@ def _candidate_with_weights(project: Project, name: str, estimator: str, kind: s
     project.ensure_column("row_weight")
 
 
+# Small static params (fast acceptance runs) and a search space for each estimator the scenario adds.
+_ADDED_CANDIDATES: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
+    "CatBoostRegressor": ({"iterations": 200, "depth": 6, "learning_rate": 0.1}, {
+        "depth": {"type": "int", "low": 4, "high": 8},
+        "learning_rate": {"type": "float", "low": 0.01, "high": 0.3, "log": True},
+        "l2_leaf_reg": {"type": "float", "low": 1.0, "high": 10.0, "log": True}}),
+    "NGBRegressor": ({"n_estimators": 200, "learning_rate": 0.05}, {
+        "n_estimators": {"type": "int", "low": 100, "high": 500, "step": 50},
+        "learning_rate": {"type": "float", "low": 0.005, "high": 0.1, "log": True},
+        "minibatch_frac": {"type": "float", "low": 0.5, "high": 1.0}}),
+}
+
+
+@step(cat("a candidate {name:string} with estimator {estimator:string} and a search space, added to the base estimators of {ensemble:string}"))
+def _added_candidate(project: Project, name: str, estimator: str, ensemble: str) -> None:
+    params, space = _ADDED_CANDIDATES[s(estimator)]
+    candidates = project.cfg["modeling"]["candidates"]
+    position = next(i for i, c in enumerate(candidates) if c["name"] == s(ensemble))
+    candidates.insert(position, {"name": s(name), "enabled": True, "type": "single", "estimator": s(estimator),
+                                 "params": dict(params)})
+    candidates[position + 1]["base_estimators"].append(s(name))
+    project.cfg["hyperparameter_tuning"].setdefault("search_spaces", {})[s(name)] = space
+
+
 @step(cat("a derived feature {name:string} with operation {op:string} on inputs {inputs:list} and params {params:mapping}"))
 @step(cat("a derived feature {name:string} with operation {op:string} on inputs {inputs:list}"))
 def _derived(project: Project, name: str, op: str, inputs: str, params: str = "{}") -> None:
@@ -3928,9 +3952,26 @@ def _seeded_estimators(project: Project, seed: str) -> None:
                 assert value == int(seed), (key, value)
 
 
+@step(cat("the cv metrics of both runs are equal to 6 decimal places"))
+def _same_cv_metrics(project: Project) -> None:
+    runs = [run_id for _, run_id in project.seeded_runs]
+    assert len(set(runs)) == 2, runs
+    keys = ["model_name", "split", "fold", "metric"]
+    frames = [pd.read_parquet(project.root / project.cfg["paths"]["temp_parquet_dir"] / f"{run_id}-cv-metrics.parquet")
+              .sort_values(keys, na_position="first").reset_index(drop=True) for run_id in runs]
+    assert frames[0][keys + ["fit_status", "params_json"]].equals(frames[1][keys + ["fit_status", "params_json"]])
+    assert (frames[0]["fit_status"] == "ok").all(), frames[0][frames[0]["fit_status"] != "ok"]
+    np.testing.assert_array_almost_equal(frames[0]["value"].to_numpy(float), frames[1]["value"].to_numpy(float), 6)
+
+
+@step(cat("no {name:string} directory exists in the working directory"))
+def _no_directory(project: Project, name: str) -> None:
+    assert not (project.cwd / s(name)).exists() and not (project.root / s(name)).exists()
+
+
 @step(cat("the configuration uses a key that the current contract marks as deprecated"))
 def _deprecated_key(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Register a test-only alias (contract 2.5 deprecates no key) and write the configuration with it."""
+    """Register a test-only alias (contract 2.6 deprecates no key) and write the configuration with it."""
     old, new = "ingestion.format", "ingestion.file_format"
     monkeypatch.setitem(config_loader.DEPRECATED_KEYS, old, (new, "3.0"))
     project.cfg["ingestion"]["format"] = project.cfg["ingestion"].pop("file_format")

@@ -5,12 +5,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Tooling
-- `tools/generators/make_intake_template.py` (`make intake-template`) generates `assets/pipeline_config_intake_template.xlsx`, an Excel intake questionnaire for a new dataset: instructions with live checks, a dataset profile, one sheet per top-level configuration section with one row per key (description, type, required, default, allowed values as dropdowns, constraints, rules), a column dictionary for `variables` and tables for derived features, charts, candidates, search spaces and custom metrics. `--check` verifies that every key of the configuration schema is covered and that the workbook matches the current schema.
-- `tools/scripts/intake_to_config.py` converts a filled intake workbook into `pipeline_config.yaml`, reporting unreadable cells by sheet and cell and checking the result with the schema and every data-free rule; `--prefill` writes a workbook from an existing configuration.
+## [2.6.0] - 2026-11-25
 
-### Tests (`tests/`)
-- `tests/contract/test_intake_template.py`: the intake workbook covers every configuration schema key and was generated from the current schema; the reference configuration round-trips through the converter unchanged.
+Adds `CatBoostRegressor` and `NGBRegressor` to the estimator registry. Configuration contract 2.6 (additive, ADR-008 §3: decision-table rows that only allow more); the engine moves to 2.6.0 and still reads every 2.x contract up to 2.6.
+
+### Specifications (`specs/`)
+- `estimator-registry.csv`: `CatBoostRegressor` (catboost ≥ 1.2; candidate; seed `random_seed`; `task_type=CPU`, `thread_count=1`, `verbose=0`, `allow_writing_files=False`, so no `catboost_info/` is written to the working directory) and `NGBRegressor` (ngboost ≥ 0.6.1; candidate; seed `random_state`; `verbose=False`; point predictions only, never `pred_dist`). Both support sample weights and missing values. Neither is allowed as a stacking meta-estimator, like the other boosting libraries. `thread_count` can be raised in `params` for speed; one thread gives the same model on every machine.
+- FR-EVL-03 and `W-EVL-002`: SHAP is computed natively for CatBoost champions; `NGBRegressor` champions skip it with `W-EVL-002` (its trees model distribution parameters).
+- `model-bundle-schema.md`: `library_versions` also records `catboost` and `ngboost` when used.
+- `model-training.feature`: new scenario outline "CatBoost and NGBoost train as candidates and inside a stacking ensemble, reproducibly" (two train runs per estimator, with a search space for each); three new catalogue steps.
+- Contract version 2.6 in the specification header, the reference configuration, the invalid fixtures (`make fixtures`) and the `E-CFG-015` scenario.
+
+### Engine (`src/ml_cycle/`)
+- `adapters/outbound/ngboost_regressor.py`: the registry's `NGBRegressor` subclasses `ngboost.NGBRegressor` and tags it as a scikit-learn regressor (scikit-learn ≥ 1.6 otherwise rejects it in stacking and voting ensembles); `score` is R².
+- `E-CFG-013` reads an estimator's parameters from its constructor signature as well as `get_params()`: CatBoost's `get_params()` lists only the parameters that were set, so every `params` and `search_spaces` key was rejected.
+- The run manifest environment and the predict-stage library-version check (`W-PRD-006`) include `catboost` and `ngboost`.
+
+### Dependencies
+- `catboost>=1.2` and `ngboost>=0.6.1` are runtime dependencies, like `lightgbm` and `xgboost`.
+
+### Tests
+- `tests/unit/test_estimator_registry.py`: registry entries, seed and determinism settings, reproducible fits and cross-validated predictions with the same seed (different with another seed), no files in the working directory, stacking and voting ensembles, and `E-CFG-013` parameter discovery.
 
 ## [2.5.0] - 2026-11-24
 
