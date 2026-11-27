@@ -17,10 +17,11 @@ from ml_cycle.core.domain import eda
 from ml_cycle.core.domain.charts import ChartPlan, plan_charts
 from ml_cycle.core.domain.features import DerivedFeatures, output_columns
 from ml_cycle.core.domain.partitioning import CV_FOLD
+from ml_cycle.core.domain.preprocessing import FEATURE_KINDS
 from ml_cycle.core.use_cases.train import inherited_acquisition
 from ml_cycle.shared.errors import Notices
 
-FEATURE_KINDS = ("numerical", "categorical", "ordinal", "boolean")
+EDA_FEATURE_KINDS = tuple(k for k in FEATURE_KINDS if k != "datetime")  # datetime features are not profiled
 SUMMARY_COLUMNS = [
     "variable", "type", "dependency", "acquisition_time", "leakage_flag", "n_rows", "n_missing", "missing_pct",
     "missingness_recommendation", "n_out_of_range", "out_of_range_pct", "n_unique", "mean", "std", "min", "q1",
@@ -101,7 +102,7 @@ def run_eda(frames: dict[str, pd.DataFrame], cfg: dict[str, Any], notices: Notic
     outlier_cfg = analytic.get("outlier_detection", {})
     collinearity = analytic.get("collinearity", {})
     numeric = [c.name for c in columns if c.numerical_feature]
-    features = {c.name: c.kind for c in columns if c.dependency == "independent" and c.kind in FEATURE_KINDS}
+    features = {c.name: c.kind for c in columns if c.dependency == "independent" and c.kind in EDA_FEATURE_KINDS}
     mutual = eda.mutual_information(frame, features, y, random_state)
     matrix_corr = eda.correlation_matrix(frame[numeric], collinearity.get("correlation_method", "spearman"))
     threshold = float(collinearity.get("high_corr_threshold", 0.9))
@@ -116,7 +117,7 @@ def run_eda(frames: dict[str, pd.DataFrame], cfg: dict[str, Any], notices: Notic
         series = frame[c.name]
         n_missing = int(series.isna().sum())
         missing_pct = 100.0 * n_missing / n_rows if n_rows else 0.0
-        row: dict[str, Any] = {name: None for name in SUMMARY_COLUMNS}
+        row: dict[str, Any] = dict.fromkeys(SUMMARY_COLUMNS)
         row.update(variable=c.name, type=c.kind, dependency=c.dependency, acquisition_time=c.acquisition_time,
                    leakage_flag=c.leakage_flag, n_rows=n_rows, n_missing=n_missing, missing_pct=missing_pct,
                    missingness_recommendation=eda.missingness_recommendation(missing_pct, analytic.get("missingness", {})),

@@ -120,7 +120,7 @@ class DerivedFeatures(BaseEstimator, TransformerMixin):  # type: ignore[misc]
         columns = output_columns(spec)
         try:
             raw = plugin.transform(inputs)
-        except Exception as exc:  # noqa: BLE001 - plugin code; any failure breaks the output contract
+        except Exception as exc:  # plugin code; any failure breaks the output contract
             raise PipelineError.of("E-FE-001", f"plugin {spec['plugin_class']} of {spec['name']} failed in "
                                    f"transform: {exc!r}", feature=spec["name"]) from None
         values = raw.to_numpy() if isinstance(raw, pd.DataFrame) else np.asarray(raw)

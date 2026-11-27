@@ -31,7 +31,7 @@ jobs:
         run: make verify-drift
 
   code-quality:
-    name: 2. Lint, Type-Check & Audit Dependencies
+    name: 2. Lint, Type-Check, Architecture & Audit
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,6 +48,8 @@ jobs:
         run: make lint
       - name: Type-Check (mypy)
         run: make typecheck
+      - name: Architecture Rules (import-linter)
+        run: make architecture
       - name: Audit Dependencies (pip-audit)
         run: make audit
 

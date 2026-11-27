@@ -18,8 +18,6 @@ from ml_cycle.core.use_cases.train import training_setup
 from ml_cycle.shared.errors import Notices
 
 TOP_FEATURES = 5
-SKLEARN_TREES = ("RandomForestRegressor", "ExtraTreesRegressor", "GradientBoostingRegressor",
-                 "HistGradientBoostingRegressor", "DecisionTreeRegressor")
 
 
 @dataclass
@@ -76,8 +74,10 @@ def _unwrap(model: Any) -> Any:
 class Evaluator:
     """Scores bundles on the Test partition and builds the residual diagnostics."""
 
-    def __init__(self, cfg: dict[str, Any], suite: MetricSuite, notices: Notices) -> None:
+    def __init__(self, cfg: dict[str, Any], suite: MetricSuite, notices: Notices,
+                 sklearn_trees: frozenset[str] = frozenset()) -> None:
         self.cfg = cfg
+        self.sklearn_trees = sklearn_trees  # scikit-learn tree estimators SHAP's TreeExplainer handles
         self.suite = suite
         self.notices = notices
         self.setup = training_setup(cfg)
@@ -233,7 +233,7 @@ class Evaluator:
         elif kind == "NGBRegressor":
             reason = (f"the champion {champion.name} ({kind}) has no SHAP explainer for its point predictions "
                       "(its trees model the distribution parameters)")
-        elif kind in SKLEARN_TREES:
+        elif kind in self.sklearn_trees:
             try:
                 import shap  # type: ignore[import-not-found]
             except ImportError:

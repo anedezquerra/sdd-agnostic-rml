@@ -149,3 +149,10 @@ def test_scenario_bindings_report_unbound_and_unknown_scenarios(monkeypatch: pyt
     problems = validate_specs.check_scenario_bindings(ROOT)
     assert f"{first[0]}: binds unknown scenario {first[1]}: 'Renamed'" in problems
     assert f"{first[1]}: scenario {first[2]!r} is not bound in tests/acceptance" in problems
+
+
+def test_feature_tags_report_a_tag_outside_the_vocabulary(monkeypatch: pytest.MonkeyPatch) -> None:
+    tags = [("x.feature", "stage-train"), ("x.feature", "NFR-OPS"), ("x.feature", "hitl"), ("x.feature", "stage-trian")]
+    monkeypatch.setattr(validate_specs, "feature_tags", lambda root: tags)
+    assert validate_specs.check_feature_tags(ROOT) == [
+        "x.feature: tag @stage-trian is not in the tag table of specs/behavior/features/README.md"]

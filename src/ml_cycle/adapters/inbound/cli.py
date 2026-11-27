@@ -24,8 +24,18 @@ from ml_cycle.adapters.inbound.eda_stage import run_eda_stage
 from ml_cycle.adapters.inbound.evaluate_stage import run_evaluate_stage
 from ml_cycle.adapters.inbound.predict_stage import run_predict_stage
 from ml_cycle.adapters.inbound.train_stage import run_train_stage
-from ml_cycle.adapters.outbound.files import atomic_write_bytes, atomic_write_parquet, read_dataset, sha256_file
-from ml_cycle.adapters.outbound.run_store import RunStore, check_manifest_version, new_manifest, verified_artifacts
+from ml_cycle.adapters.outbound.files import (
+    atomic_write_bytes,
+    atomic_write_parquet,
+    read_dataset,
+    sha256_file,
+)
+from ml_cycle.adapters.outbound.run_store import (
+    RunStore,
+    check_manifest_version,
+    new_manifest,
+    verified_artifacts,
+)
 from ml_cycle.core.use_cases.validate import run_validate
 from ml_cycle.shared.config.loader import LoadedConfig, load_config
 from ml_cycle.shared.errors import EXIT_OK, Finding, Notices, PipelineError, exit_code_for
@@ -270,7 +280,7 @@ def _execute(loaded: LoadedConfig, store: RunStore, manifest: dict[str, Any], st
         return _fail(store, manifest, stage, notices, exc.findings, log)
     except KeyboardInterrupt:
         return _fail(store, manifest, stage, notices, [Finding("E-RUN-005", f"interrupted during stage {stage}")], log)
-    except Exception as exc:  # noqa: BLE001 - anything else is an internal error (FR-RUN-05)
+    except Exception as exc:  # anything else is an internal error (FR-RUN-05)
         finding = Finding("E-INT-001", f"{exc.__class__.__name__}: {exc}", {"traceback": traceback.format_exc()})
         return _fail(store, manifest, stage, notices, [finding], log)
     finally:

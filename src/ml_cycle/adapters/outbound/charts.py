@@ -13,12 +13,12 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import seaborn as sns  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import seaborn as sns
 
-from ml_cycle.core.domain.charts import ChartPlan, cap, capped_categories  # noqa: E402
+from ml_cycle.core.domain.charts import ChartPlan, cap, capped_categories
 
 NO_DATES = {"png": {"Software": None}, "svg": {"Date": None}, "pdf": {"CreationDate": None, "Producer": None}}
 ROLLING_POINTS = 50  # rolling_trend window: rows / 50, at least 1

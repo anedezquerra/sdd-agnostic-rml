@@ -33,7 +33,7 @@ def register_source(source: str, filename: str, sha256: str | None = None) -> st
         module.__file__ = filename
         sys.modules[name] = module
         try:
-            exec(compile(source, filename, "exec"), module.__dict__)  # noqa: S102 - trusted project code (SEC-02)
+            exec(compile(source, filename, "exec"), module.__dict__)  # trusted project code (SEC-02)
         except BaseException:
             del sys.modules[name]
             raise

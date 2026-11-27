@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import math
 import re
 from collections.abc import Iterable
 from typing import Any
 
+from ml_cycle.shared.config.loader import GENERATED
 from ml_cycle.shared.errors import Finding
 
 _CONTROL = re.compile(r"([\\`*_\[\]()#|<>!])")
-LEAKAGE_CODES = ("W-LEAK-001", "W-LEAK-002", "I-LEAK-001")
+ERROR_POLICY = GENERATED / "specs/behavior/matrices/error-policy.csv"
+# Codes listed in the Leakage Audit Warning block: every I-LEAK-* and W-LEAK-* code of the error policy.
+LEAKAGE_CODES = tuple(r["code"] for r in csv.DictReader(io.StringIO(ERROR_POLICY.read_text(encoding="utf-8")))
+                      if re.fullmatch(r"[IW]-LEAK-\d{3}", r["code"]))
 SEVERITY_ORDER = {"error": 0, "warning": 1, "info": 2}
 
 

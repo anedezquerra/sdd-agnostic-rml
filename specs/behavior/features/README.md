@@ -14,10 +14,14 @@ A run fixes its configuration (by hash) and partitions when it is created (ADR-0
 * HITL scenarios set `paths.hitl_overrides` before the run is created and write only the overrides file afterwards.
 
 ## Tags
+Every tag must match a row of this table **(checked)**; pytest registers each tag as a marker and runs with `--strict-markers`.
+
 | Tag | Where | Meaning |
 | :--- | :--- | :--- |
 | `@P1` / `@P2` / `@P3` | feature | Implementation priority. P1 features back the four mandatory acceptance tests (spec §9.2). |
-| `@stage-<name>`, `@acceptance-9.2.n`, `@spec-<section>` | feature | Main stage, mandatory acceptance test, or specification section. |
+| `@stage-<name>`, `@acceptance-9.2.n`, `@spec-<section>` | feature | Main stage (`validate`, `eda`, `train`, `evaluate`, `predict`), mandatory acceptance test (n = 1…4), or specification section. |
+| `@NFR-<area>` | feature | A non-functional requirement area defined in `specs/architecture/nfr/` (for example `@NFR-OPS`). |
+| `@artifacts`, `@cli`, `@e2e`, `@feature-engineering`, `@hitl`, `@leakage`, `@run-lifecycle`, `@security` | feature | Topic. |
 | `@FR-xxx-nn`, `@SEC-nn` | **scenario only** **(checked)** | The requirements this scenario verifies. Every requirement in the main specification and the threat model must be tagged on at least one scenario **(checked)**. |
 
 ## Codes

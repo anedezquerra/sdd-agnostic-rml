@@ -38,8 +38,9 @@ dev = [
     "jsonschema>=4.21.0",
     "gherkin-official>=29.0",
     "datamodel-code-generator>=0.25",
-    "ruff>=0.4.0",
+    "ruff>=0.15,<0.18",  # a new minor can add rules to the selected families: bump on purpose
     "mypy>=1.10.0",
+    "import-linter>=2.1",
     "pip-audit>=2.7",
     "pre-commit>=3.7",
 ]
@@ -53,15 +54,19 @@ ml_cycle = ["generated/specs/**/*.json", "generated/specs/**/*.csv"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "tests/fixtures/generators"]  # the synthetic-data generators are imported as `synthetic`
-filterwarnings = ["ignore::pytest.PytestUnknownMarkWarning"]  # feature tags such as @FR-ING-01 become marks
+addopts = ["--strict-markers"]  # feature tags are registered as markers in tests/conftest.py
 
 [tool.ruff]
 line-length = 100
 extend-exclude = ["src/ml_cycle/generated"]
 
 [tool.ruff.lint]
-# Pinned so a new ruff release cannot change what `make lint` enforces (ruff 0.17 widened its defaults).
-select = ["E4", "E7", "E9", "F"]
+# Pinned so a new ruff release cannot change what `make lint` enforces (ruff 0.17 widened its defaults):
+# pyflakes and the basic pycodestyle errors, import order, bugbear, comprehensions, pyupgrade,
+# performance, implicit string concatenation, and unused noqa comments.
+select = ["E4", "E7", "E9", "F", "I", "B", "C4", "UP", "PERF", "ISC", "RUF100"]
+# Explicit `+` between a literal and a parenthesised block reads better here; loops that build lists stay loops.
+ignore = ["ISC003", "PERF401"]
 
 [tool.mypy]
 python_version = "3.11"
@@ -69,3 +74,20 @@ files = ["src/ml_cycle"]
 exclude = ["src/ml_cycle/generated/"]
 # Scientific dependencies ship no type information; type-check the engine's own code only.
 ignore_missing_imports = true
+
+[tool.importlinter]
+# Architecture rules from ADR-004, checked by `make architecture` (lint-imports).
+root_package = "ml_cycle"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "core and shared never import adapters (ADR-004)"
+type = "forbidden"
+source_modules = ["ml_cycle.core", "ml_cycle.shared"]
+forbidden_modules = ["ml_cycle.adapters"]
+
+[[tool.importlinter.contracts]]
+name = "core imports no plotting library (ADR-004)"
+type = "forbidden"
+source_modules = ["ml_cycle.core"]
+forbidden_modules = ["matplotlib", "seaborn"]

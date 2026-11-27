@@ -34,4 +34,4 @@ Rules:
 ## Consequences
 * The CLI contract and the folder structure agree; `pip install -e .` exposes `ml_cycle`.
 * Generated code moves from `src/generated/` to `src/ml_cycle/generated/`; `.gitattributes`, `.gitignore`, `pyproject.toml` and the drift check reference the new path.
-* An import-linter rule (or a unit test) should enforce that `core` never imports `adapters`.
+* `make architecture` (import-linter, configured in `pyproject.toml`) enforces that `core` and `shared` never import `adapters` and that `core` imports no plotting library; CI runs it.

@@ -25,7 +25,7 @@ from jsonschema import Draft202012Validator
 from ruamel.yaml import YAML
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from config_semantics import config_semantics, errors  # noqa: E402
+from config_semantics import config_semantics, errors
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -74,10 +74,10 @@ def _spec_files(root: Path) -> list[Path]:
 
 def check_schemas(root: Path) -> list[str]:
     problems = []
-    for name, rel in SCHEMAS.items():
+    for rel in SCHEMAS.values():
         try:
             Draft202012Validator.check_schema(json.loads(_text(root, rel)))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             problems.append(f"{rel}: invalid JSON Schema: {exc}")
     return problems
 
@@ -88,7 +88,7 @@ def check_fixtures(root: Path) -> list[str]:
         validator = Draft202012Validator(json.loads(_text(root, SCHEMAS[schema_name])))
         try:
             doc = load_yaml(root / rel)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             problems.append(f"{rel}: not loadable as YAML 1.2: {exc}")
             continue
         errors = list(validator.iter_errors(doc))
@@ -149,7 +149,7 @@ def check_invalid_fixtures(root: Path) -> list[str]:
             problems.append(f"{rel}: file name must start with its expected code {code}")
         try:
             cfg = load_yaml(path)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if code != "E-CFG-001":
                 problems.append(f"{rel}: not loadable ({exc.__class__.__name__}) but expects {code}")
             continue
@@ -180,7 +180,7 @@ def check_features(root: Path) -> list[str]:
     for f in sorted((root / "specs/behavior/features").glob("*.feature")):
         try:
             Parser().parse(TokenScanner(f.read_text(encoding="utf-8")))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             problems.append(f"{f.name}: {exc}")
     return problems
 
@@ -405,6 +405,34 @@ def check_metric_lists(root: Path) -> list[str]:
 
 
 ACCEPTANCE_TESTS = "tests/acceptance"
+FEATURES_README = "specs/behavior/features/README.md"
+STRUCTURED_TAG_RE = re.compile(r"P[1-3]|stage-(?:validate|eda|train|evaluate|predict)|acceptance-9\.2\.[1-4]"
+                               r"|spec-\d+(?:\.\d+)*")
+
+
+def feature_tags(root: Path) -> list[tuple[str, str]]:
+    """(feature file, tag without @) for every feature and scenario tag."""
+    found = []
+    for f in sorted((root / "specs/behavior/features").glob("*.feature")):
+        feature = Parser().parse(TokenScanner(f.read_text(encoding="utf-8")))["feature"]
+        nodes = [feature] + [child.get("scenario") or {} for child in feature["children"]]
+        found += [(f.name, t["name"].lstrip("@")) for node in nodes for t in node.get("tags", [])]
+    return found
+
+
+def check_feature_tags(root: Path) -> list[str]:
+    """Every tag matches the vocabulary of the features README (requirement tags are checked by traceability)."""
+    table = _text(root, FEATURES_README)
+    topics = set(re.findall(r"`@([a-z0-9][a-z0-9-]*)`", next(line for line in table.splitlines() if "| Topic. |" in line)))
+    # NFR areas are named in the main specification (section 9) and the NFR documents.
+    nfr_text = _text(root, SPEC) + "".join(p.read_text(encoding="utf-8") for p in sorted((root / "specs/architecture/nfr").glob("*.md")))
+    nfr_areas = set(re.findall(r"\b(NFR-[A-Z]+)\b", nfr_text))
+    problems = []
+    for name, tag in feature_tags(root):
+        if REQ_TAG_RE.match("@" + tag) or tag in topics or tag in nfr_areas or STRUCTURED_TAG_RE.fullmatch(tag):
+            continue
+        problems.append(f"{name}: tag @{tag} is not in the tag table of {FEATURES_README}")
+    return problems
 
 
 def declared_scenarios(root: Path) -> set[tuple[str, str]]:
@@ -413,7 +441,7 @@ def declared_scenarios(root: Path) -> set[tuple[str, str]]:
     for f in sorted((root / "specs/behavior/features").glob("*.feature")):
         doc = Parser().parse(TokenScanner(f.read_text(encoding="utf-8")))
         for child in doc["feature"]["children"]:
-            for node in [child] + [c for c in child.get("rule", {}).get("children", [])]:
+            for node in [child, *child.get("rule", {}).get("children", [])]:
                 if "scenario" in node:
                     found.add((f.name, node["scenario"]["name"].strip()))
     return found
@@ -460,6 +488,7 @@ CHECKS: dict[str, Callable[[Path], list[str]]] = {
     "code-assertions": check_code_assertions,
     "step-catalogue": check_step_catalogue,
     "scenario-bindings": check_scenario_bindings,
+    "feature-tags": check_feature_tags,
     "invalid-fixtures": check_invalid_fixtures,
     "versions": check_versions,
     "metric-lists": check_metric_lists,

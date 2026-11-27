@@ -9,12 +9,11 @@ import io
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from sklearn.compose import TransformedTargetRegressor
 from sklearn.ensemble import StackingRegressor, VotingRegressor
 from sklearn.model_selection import KFold
 from sklearn.preprocessing import FunctionTransformer, PowerTransformer
-
-import numpy as np
 
 REGISTRY = "specs/behavior/matrices/estimator-registry.csv"
 INNER_CV_SPLITS = 5
@@ -23,6 +22,16 @@ INNER_CV_SPLITS = 5
 def load_registry(root: Path) -> dict[str, dict[str, str]]:
     rows = csv.DictReader(io.StringIO((root / REGISTRY).read_text(encoding="utf-8")))
     return {r["name"]: r for r in rows}
+
+
+def registry_libraries(registry: dict[str, dict[str, str]]) -> tuple[str, ...]:
+    """The distribution names of the estimator libraries, in registry order."""
+    return tuple(dict.fromkeys(r["library"] for r in registry.values()))
+
+
+def tree_estimators(registry: dict[str, dict[str, str]], library: str) -> frozenset[str]:
+    """Names of the registry's tree-based estimators from one library."""
+    return frozenset(name for name, r in registry.items() if r["tree_based"] == "true" and r["library"] == library)
 
 
 def _setting(text: str) -> tuple[str, Any]:

@@ -94,7 +94,7 @@ def read_dataset(path: Path, ingestion: dict[str, Any]) -> pd.DataFrame:
         raise
     except pd.errors.EmptyDataError:
         raise PipelineError.of("E-ING-007", f"input data file {path} has no data rows") from None
-    except Exception as exc:  # noqa: BLE001 - any reader failure is an unreadable input
+    except Exception as exc:  # any reader failure is an unreadable input
         raise PipelineError.of("E-ING-001", f"input data file {path} is not readable as {fmt}: {exc}") from None
     if raw.empty:
         raise PipelineError.of("E-ING-007", f"input data file {path} has no data rows")

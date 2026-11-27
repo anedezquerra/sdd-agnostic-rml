@@ -6,13 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Specifications (`specs/`)
+- `features/README.md`: the tag table lists `@NFR-<area>` and the topic tags, and every tag must match it (checked).
+- ADR-004: `make architecture` enforces the package-layout rules.
 - New decision table `specs/behavior/matrices/deprecated-keys.csv` (deprecated key path, replacement and the major version that removes it), copied into the engine by `make codegen`. ADR-008 §4 now names it. The table is empty: the current contract deprecates no key.
 
 ### Implementation (`src/ml_cycle/`)
+- Estimator-library lists come from `estimator-registry.csv` instead of hand-kept copies: the run manifest's tracked packages and the predict stage's library-version check (`W-PRD-006`) cover every registry library, and SHAP's tree explainer is used for the registry's tree-based scikit-learn estimators. The leakage audit lists every `I-LEAK-*` and `W-LEAK-*` code of `error-policy.csv`. EDA reuses the feature kinds of preprocessing (without `datetime`). No behaviour change: every derived list equals the one it replaces.
 - The configuration loader reads its deprecation table from the generated `deprecated-keys.csv` and its output-directory keys from the configuration schema (`paths.output_root` and every `paths.*_dir`), instead of hard-coded copies. The train use case reuses the acquisition-time order from `config_rules`. No behaviour change.
 - A key-function type error in `config_rules.py` is fixed so the package passes mypy.
 
 ### Tooling
+- New spec-lint check `feature-tags`: every feature and scenario tag matches the tag table of `features/README.md`, so a mistyped tag fails spec-lint.
+- pytest runs with `--strict-markers`; `tests/conftest.py` registers every feature-file tag as a marker, replacing the blanket `ignore::pytest.PytestUnknownMarkWarning` filter.
+- `make architecture` runs import-linter with two ADR-004 contracts (`core` and `shared` never import `adapters`; `core` imports no plotting library); CI runs it in the lint job.
+- ruff checks more rule families (import order, bugbear, comprehensions, pyupgrade, performance, implicit string concatenation, unused `noqa`), and ruff is held below 0.18 so a new minor release is adopted on purpose. The code is fixed for the new rules; `noqa` comments for rules that are not enabled were removed, keeping their explanations as plain comments.
 - spec-lint's text-hygiene check lists files with `git ls-files`, so files git ignores (for example local worktrees under `.claude/worktrees/`) no longer fail the check.
 - New spec-lint check `scenario-bindings`: every scenario is bound exactly once by the `*_SCENARIOS` mappings in `tests/acceptance/`, and every binding names an existing scenario. A renamed scenario now fails spec-lint instead of a test run.
 - New Makefile targets `lint` (ruff, with the rule set pinned in `pyproject.toml`), `typecheck` (mypy, configured in `pyproject.toml`) and `audit` (pip-audit on the project's runtime dependencies). `PYTEST_ALLOW_EMPTY` is removed, so an empty test folder now fails.

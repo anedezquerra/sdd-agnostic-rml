@@ -1,4 +1,4 @@
-.PHONY: help fixtures intake-template lint typecheck audit spec-lint spec-diff codegen verify-drift test-unit test-integration test-contract test-acceptance test-all docs-build
+.PHONY: help fixtures intake-template lint typecheck architecture audit spec-lint spec-diff codegen verify-drift test-unit test-integration test-contract test-acceptance test-all docs-build
 
 PYTHON ?= python
 # Parallel pytest workers for the acceptance suite (pytest-xdist); each train scenario is a full train run.
@@ -18,6 +18,9 @@ lint: ## Check style with ruff
 
 typecheck: ## Type-check the engine with mypy (configured in pyproject.toml)
 	$(PYTHON) -m mypy
+
+architecture: ## Check the package-layout rules of ADR-004 with import-linter (configured in pyproject.toml)
+	$(PYTHON) -c "from importlinter.cli import lint_imports_command; lint_imports_command()"
 
 audit: ## Scan the project's resolved runtime dependencies for known vulnerabilities with pip-audit
 	$(PYTHON) -m pip_audit .

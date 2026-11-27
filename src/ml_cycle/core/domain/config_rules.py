@@ -44,7 +44,7 @@ def _types_ok(spec: str, types: list[str]) -> bool:
     parts = [p.strip() for p in spec.split("+")]
     if len(parts) == 1:
         parts = parts * len(types)
-    return len(parts) == len(types) and all(t in p.split("|") for t, p in zip(types, parts))
+    return len(parts) == len(types) and all(t in p.split("|") for t, p in zip(types, parts, strict=True))
 
 
 def _engine_contract(root: Path) -> tuple[int, int]:

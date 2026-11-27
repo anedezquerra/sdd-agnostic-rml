@@ -152,7 +152,7 @@ class MetricSuite:
         fn, kwargs = self.custom[metric]
         try:
             value = fn(np.asarray(y_true, dtype=float), np.asarray(y_pred, dtype=float), **kwargs)
-        except Exception as exc:  # noqa: BLE001 - plugin code; policy decided by the caller (W-PLG-001 / E-PLG-004)
+        except Exception as exc:  # plugin code; policy decided by the caller (W-PLG-001 / E-PLG-004)
             return _undefined(f"{metric} raised {exc.__class__.__name__}: {exc}")
         if isinstance(value, np.ndarray) and value.shape == ():
             value = value.item()

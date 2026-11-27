@@ -16,14 +16,18 @@ from typing import Any
 
 from ml_cycle import __version__
 from ml_cycle.adapters.outbound.files import atomic_write_bytes, sha256_file
+from ml_cycle.core.domain.estimators import load_registry, registry_libraries
+from ml_cycle.shared.config.loader import GENERATED
 from ml_cycle.shared.errors import Finding, Notices, PipelineError
 
 RUN_ID_FORMAT = "%Y-%m-%d-%H%M%S"
 RUN_ID_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}-\d{6}")
 MANIFEST_SCHEMA_VERSION = "1.1"
 MAX_COLLISION_STEPS = 60
-TRACKED_PACKAGES = ("scikit-learn", "numpy", "pandas", "pyarrow", "scipy", "joblib", "lightgbm", "xgboost",
-                    "catboost", "ngboost", "optuna")
+# The engine's own scientific stack, then every estimator library the registry names.
+TRACKED_PACKAGES = tuple(dict.fromkeys(
+    ("scikit-learn", "numpy", "pandas", "pyarrow", "scipy", "joblib", "optuna")
+    + registry_libraries(load_registry(GENERATED))))
 
 
 def utc_now() -> datetime:
