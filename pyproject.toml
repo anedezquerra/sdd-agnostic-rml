@@ -59,6 +59,10 @@ filterwarnings = ["ignore::pytest.PytestUnknownMarkWarning"]  # feature tags suc
 line-length = 100
 extend-exclude = ["src/ml_cycle/generated"]
 
+[tool.ruff.lint]
+# Pinned so a new ruff release cannot change what `make lint` enforces (ruff 0.17 widened its defaults).
+select = ["E4", "E7", "E9", "F"]
+
 [tool.mypy]
 python_version = "3.11"
 files = ["src/ml_cycle"]

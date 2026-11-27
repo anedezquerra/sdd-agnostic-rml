@@ -65,7 +65,7 @@ tools/validators/validate_specs.py + tests/contract/  ──► check that all o
 * **Defines:**
   * Runtime dependencies the specification requires, with lower bounds and the requirement each one serves (pyarrow for Parquet, scikit-learn ≥ 1.4 for `TargetEncoder`, ruamel.yaml for YAML 1.2, defusedxml for safe `.xlsx`, …).
   * `dev` extras: pytest, pytest-bdd, pytest-xdist, jsonschema, gherkin-official, datamodel-code-generator, ruff, mypy, pip-audit, pre-commit.
-  * setuptools package discovery under `src/`; pytest test paths `tests/` and import paths `src/` and `tests/fixtures/generators/` (so tests import `synthetic` without editing `sys.path`); ruff line length 100 with `src/ml_cycle/generated` excluded; mypy checks `src/ml_cycle` (generated code excluded, untyped scientific libraries ignored).
+  * setuptools package discovery under `src/`; pytest test paths `tests/` and import paths `src/` and `tests/fixtures/generators/` (so tests import `synthetic` without editing `sys.path`); ruff line length 100 with `src/ml_cycle/generated` excluded and its rule set pinned (`E4`, `E7`, `E9`, `F`) so a new ruff release cannot change the gate; mypy checks `src/ml_cycle` (generated code excluded, untyped scientific libraries ignored).
 * **Note:** Versions are lower bounds only; add a lock file before production use.
 * **Authority:** Source of truth for packaging and tool settings.
 
