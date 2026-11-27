@@ -106,8 +106,8 @@ tools/validators/validate_specs.py + tests/contract/  ──► check that all o
 ## 2. `.github/` — repository governance and CI
 
 ### [.github/CODEOWNERS](.github/CODEOWNERS)
-* **Purpose:** Required reviewers per path: `specs/` → architecture team and product owners; `specs/security/` → security team; `specs/data/governance/` → security and data-governance teams; `tools/generators/` and `tools/linters/` → architecture team.
-* **Note:** Team handles are placeholders and must be replaced with real GitHub teams.
+* **Purpose:** Required reviewer for every path: the maintainer, `@anedezquerra`. The `main` branch ruleset requires a code-owner approval, so every pull request needs the maintainer's approval to merge.
+* **Note:** To share ownership later, add owners per path here (later lines take precedence).
 * **Authority:** Governance.
 
 ### [.github/workflows/sdd-ci.yml](.github/workflows/sdd-ci.yml)

@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A key-function type error in `config_rules.py` is fixed so the package passes mypy.
 
 ### Tooling
+- `.github/CODEOWNERS` names the maintainer as owner of every path, replacing the placeholder team handles; the `main` ruleset requires a code-owner approval.
 - Lock file `constraints.txt`: every runtime and dev dependency pinned for Python 3.11–3.13, resolved by `make lock` (uv). `make install` and every CI job install with it, so CI no longer picks up new releases on its own. A contract test fails when a dependency of `pyproject.toml` is not pinned.
 - Coverage floor: `make coverage` runs the unit, integration and contract suites with branch coverage of `ml_cycle` and fails under 75% (measured: 78%). CI job 3 runs it on every Python version, replacing the separate contract, unit and integration steps.
 - New spec-lint check `feature-tags`: every feature and scenario tag matches the tag table of `features/README.md`, so a mistyped tag fails spec-lint.

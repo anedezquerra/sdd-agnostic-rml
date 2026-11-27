@@ -1,9 +1,5 @@
-# Spec-Driven Development Ownership Rules
-# Changes to specifications and code generators require explicit architecture/spec review.
+# Code owners for this repository.
+# Every path is owned by the maintainer: with the "Require review from Code Owners" rule on main,
+# every pull request needs the maintainer's approval before it can merge.
 
-*                       @engineering-team
-/specs/                 @architecture-team @product-owners
-/specs/security/        @security-team
-/specs/data/governance/ @security-team @data-governance
-/tools/generators/      @architecture-team
-/tools/linters/         @architecture-team
+*       @anedezquerra
