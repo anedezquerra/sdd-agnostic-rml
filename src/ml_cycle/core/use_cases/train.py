@@ -23,7 +23,12 @@ from sklearn.pipeline import Pipeline
 
 from ml_cycle.core.domain.config_rules import ACQUISITION_ORDER
 from ml_cycle.core.domain.estimators import ModelFactory, target_wrapped
-from ml_cycle.core.domain.features import DerivedFeatures, outlier_bounds, outlier_mask, output_columns
+from ml_cycle.core.domain.features import (
+    DerivedFeatures,
+    outlier_bounds,
+    outlier_mask,
+    output_columns,
+)
 from ml_cycle.core.domain.metrics import CUSTOM_PREFIX, MetricSuite
 from ml_cycle.core.domain.partitioning import CV_FOLD
 from ml_cycle.core.domain.preprocessing import FeatureBuilder, feature_specs, is_feature
@@ -286,7 +291,7 @@ class Trainer:
                 y_pred = self._fit_predict(estimator, split)
             except PipelineError:
                 raise
-            except Exception as exc:  # noqa: BLE001 - the fitting guard (FR-MOD-03)
+            except Exception as exc:  # the fitting guard (FR-MOD-03)
                 return self._failed(scores, f"failed to fit on {self._where(split)}: {exc.__class__.__name__}: {exc}")
             if not np.all(np.isfinite(y_pred)):
                 return self._failed(scores, f"produced a non-finite prediction on {self._where(split)}")
@@ -361,7 +366,7 @@ class Trainer:
                     y_pred = self._fit_predict(estimator, split)
                 except PipelineError:
                     raise
-                except Exception:  # noqa: BLE001 - a failing trial is recorded as failed by Optuna
+                except Exception:  # a failing trial is recorded as failed by Optuna
                     return float("nan")
                 score = self.suite.score(self.primary, split.y_test, y_pred, split.w_test, split.n_features)
                 if not score.defined or not np.all(np.isfinite(y_pred)):
@@ -420,7 +425,7 @@ class Trainer:
             pipeline.fit(X, y, **({} if w is None else {"model__sample_weight": w}))
         except PipelineError:
             raise
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             raise PipelineError.of("E-TRN-001", f"{name} failed to refit on all Train+Val rows: "
                                    f"{exc.__class__.__name__}: {exc}", model=name) from None
         self.dropped_constant.update(pipeline.named_steps["preprocess"].dropped_constant_)
@@ -437,7 +442,7 @@ class Trainer:
             buffer.seek(0)
             reloaded = joblib.load(buffer)
             same = reloaded.compute(X).frame.equals(derive.compute(X).frame)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             raise PipelineError.of("E-FE-003", f"the fitted feature plugins cannot be serialized and reloaded: "
                                    f"{exc.__class__.__name__}: {exc}") from None
         if not same:

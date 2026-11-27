@@ -15,13 +15,14 @@ from typing import Any
 
 from ml_cycle.adapters.outbound.bundles import load_bundle
 from ml_cycle.adapters.outbound.files import atomic_write_bytes, read_dataset, sha256_file
+from ml_cycle.core.domain.estimators import load_registry, registry_libraries
 from ml_cycle.core.use_cases.predict import InferenceResult, Predictor
-from ml_cycle.shared.config.loader import LoadedConfig
+from ml_cycle.shared.config.loader import GENERATED, LoadedConfig
 from ml_cycle.shared.errors import Notices, PipelineError
 from ml_cycle.shared.telemetry import DailyLog
 
 FORMATS = {".csv": "csv", ".parquet": "parquet", ".xlsx": "xlsx"}
-COMPARED_LIBRARIES = ("scikit-learn", "lightgbm", "xgboost", "catboost", "ngboost")
+COMPARED_LIBRARIES = registry_libraries(load_registry(GENERATED))  # estimator libraries (W-PRD-006)
 
 
 def runtime_versions() -> dict[str, str | None]:

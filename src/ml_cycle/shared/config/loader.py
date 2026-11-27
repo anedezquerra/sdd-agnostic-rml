@@ -136,7 +136,7 @@ def _plugin_findings(cfg: dict[str, Any], base: Path) -> list[Finding]:
     if module_rel and metrics:
         try:
             module = import_module_file(base / module_rel)
-        except Exception as exc:  # noqa: BLE001 - any failure while importing project code
+        except Exception as exc:  # any failure while importing project code
             return [Finding("E-PLG-001", f"custom_metrics_module {module_rel} failed to import: {exc!r}")]
         for m in metrics:
             fn = getattr(module, m["function"], None)
@@ -152,7 +152,7 @@ def _plugin_findings(cfg: dict[str, Any], base: Path) -> list[Finding]:
     if plugin_features and fe.get("plugins_module"):
         try:
             module = import_module_file(base / fe["plugins_module"])
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return findings + [Finding("E-PLG-005", f"plugins_module {fe['plugins_module']} failed to import: {exc!r}")]
         for d in plugin_features:
             cls = getattr(module, d["plugin_class"], None)
@@ -194,7 +194,7 @@ def _estimator_param_findings(cfg: dict[str, Any]) -> list[Finding]:
         module_name, _, cls_name = entry["import_path"].rpartition(".")
         try:
             valid = estimator_parameters(getattr(importlib.import_module(module_name), cls_name))
-        except Exception:  # noqa: BLE001 - library unavailable: checked again when training
+        except Exception:  # library unavailable: checked again when training
             continue
         unknown = (set(owner.get("params", {})) | set(spaces.get(name, {}))) - valid
         if unknown:

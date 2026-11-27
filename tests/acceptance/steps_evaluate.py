@@ -245,8 +245,8 @@ def _extrapolation(project: Project) -> None:
     rows = _champion_rows(_residual_frame(project))
     share = 100.0 * rows["outside_training_range"].mean()
     text = _section_of(_eval_report(project), "6. Extrapolation")
-    assert f"{share:.1f}% of the champion's Test predictions ({int(rows['outside_training_range'].sum()):,} of " \
-           f"{len(rows):,})" in text, text
+    assert (f"{share:.1f}% of the champion's Test predictions ({int(rows['outside_training_range'].sum()):,} of "
+            f"{len(rows):,})") in text, text
 
 
 @step(cat("the champion bundle bytes were modified after training"))

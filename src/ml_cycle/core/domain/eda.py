@@ -200,7 +200,7 @@ def vif(frame: pd.DataFrame) -> dict[str, float | None]:
     """
     complete = frame.dropna()
     names = [c for c in frame.columns if len(complete) and complete[c].nunique() > 1]
-    out: dict[str, float | None] = {c: None for c in frame.columns}
+    out: dict[str, float | None] = dict.fromkeys(frame.columns)
     if len(names) < 2 or len(complete) <= len(names) + 1:
         return out
     from statsmodels.stats.outliers_influence import variance_inflation_factor

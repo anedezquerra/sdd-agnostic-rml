@@ -18,6 +18,7 @@ from ml_cycle.adapters.outbound import charts as renderer
 from ml_cycle.adapters.outbound import reports
 from ml_cycle.adapters.outbound.bundles import load_bundle
 from ml_cycle.adapters.outbound.files import atomic_write_bytes
+from ml_cycle.core.domain.estimators import load_registry, tree_estimators
 from ml_cycle.core.domain.metrics import Score, metric_suite
 from ml_cycle.core.domain.partitioning import CV_FOLD
 from ml_cycle.core.use_cases.evaluate import EvaluatedModel, EvaluationResult, Evaluator
@@ -58,7 +59,8 @@ def run_evaluate_stage(loaded: LoadedConfig, manifest: dict[str, Any], entry: di
                           + ([frames["val_split"]] if "val_split" in frames else []), ignore_index=True)
     metrics_rel = cfg["paths"].get("custom_metrics_module")
     custom = import_module_file(loaded.base / metrics_rel) if metrics_rel and cfg["evaluation"].get("custom_metrics") else None
-    evaluator = Evaluator(cfg, metric_suite(cfg, GENERATED, custom), notices)
+    sklearn_trees = tree_estimators(load_registry(GENERATED), "scikit-learn")
+    evaluator = Evaluator(cfg, metric_suite(cfg, GENERATED, custom), notices, sklearn_trees)
     result = evaluator.run(bundles, test, train_val, frames["cv_metrics"])
     log.event("INFO", "models evaluated", run_id=run_id, stage="evaluate",
               context={"models": [m.name for m in result.models], "test_rows": result.n_test})

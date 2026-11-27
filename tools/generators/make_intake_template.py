@@ -1098,21 +1098,21 @@ def write_instructions(wb: Workbook, keys: list[Key], fingerprint: str) -> None:
         return f"Column_Dictionary!${letter[field]}$4:${letter[field]}${n}"
     rows: list[tuple[str, str, str | None]] = [
         ("title", "Pipeline configuration intake template", None),
-        ("text", f"Configuration contract {version}  |  generated from specs/data/schemas/pipeline_config.schema.json "
-                 "by tools/generators/make_intake_template.py", None),
+        ("text", (f"Configuration contract {version}  |  generated from specs/data/schemas/pipeline_config.schema.json "
+                  "by tools/generators/make_intake_template.py"), None),
         ("blank", "", None),
         ("h", "Purpose", None),
-        ("text", "Collects everything needed to write pipeline_config.yaml (spec §3) for a new dataset. Each "
-                 "section sheet lists every key of one top-level YAML section with its description, type, "
-                 "default and allowed values; you type your choice in the yellow 'Your value' column.", None),
+        ("text", ("Collects everything needed to write pipeline_config.yaml (spec §3) for a new dataset. Each "
+                  "section sheet lists every key of one top-level YAML section with its description, type, "
+                  "default and allowed values; you type your choice in the yellow 'Your value' column."), None),
         ("blank", "", None),
         ("h", "How to fill it in", None),
         ("step", "1. Dataset_Profile: business context, file facts and governance answers.", "Dataset_Profile"),
         ("step", "2. Column_Dictionary: one row per dataset column (type, role, acquisition time, cleaning).", "Column_Dictionary"),
         ("step", "3. Section sheets from 'project' to 'prediction': fill the keys you want to set.", "project"),
         ("step", "4. Table sheets for repeated entries: derived features, charts, candidates, search spaces, custom metrics.", "Candidates"),
-        ("step", "5. Convert: python tools/scripts/intake_to_config.py <this file>.xlsx -o pipeline_config.yaml "
-                 "(reports unreadable cells by sheet and cell, then checks the YAML with every data-free rule).", None),
+        ("step", ("5. Convert: python tools/scripts/intake_to_config.py <this file>.xlsx -o pipeline_config.yaml "
+                  "(reports unreadable cells by sheet and cell, then checks the YAML with every data-free rule)."), None),
         ("step", "6. Run: python -m ml_cycle.cli --config pipeline_config.yaml --stage validate", None),
         ("blank", "", None),
         ("h", "Conventions", None),
@@ -1122,8 +1122,8 @@ def write_instructions(wb: Workbook, keys: list[Key], fingerprint: str) -> None:
         ("text", "Booleans: true / false (dropdown). Numbers: plain digits with '.' as decimal separator.", None),
         ("text", "Paths: local and relative to the folder that will contain the YAML file; URLs are rejected (SEC-06).", None),
         ("text", "Names (project, candidates, derived features, metrics): letters, digits, '_' and '-' only; they become file names.", None),
-        ("text", "Leakage: mark every column with its acquisition_time. near_target features need an explicit opt-in; "
-                 "after_target columns never become features (temporal-leakage-policy.md).", None),
+        ("text", ("Leakage: mark every column with its acquisition_time. near_target features need an explicit opt-in; "
+                  "after_target columns never become features (temporal-leakage-policy.md)."), None),
         ("text", "Labels are protected (no password) so the structure stays intact; unprotect from the Review tab if you must.", None),
         ("blank", "", None),
         ("h", "Colour legend", None),
@@ -1154,13 +1154,13 @@ def write_instructions(wb: Workbook, keys: list[Key], fingerprint: str) -> None:
     rows += [
         ("blank", "", None),
         ("h", "Not covered here", None),
-        ("text", "HITL overrides (paths.hitl_overrides) are a separate YAML written after the eda stage "
-                 "(specs/data/schemas/hitl_overrides.schema.json, ADR-006). Use exclude_from_training here "
-                 "only for exclusions known up front.", None),
-        ("text", "To start from an existing configuration: python tools/scripts/intake_to_config.py "
-                 "--prefill pipeline_config.yaml -o filled.xlsx", None),
-        ("text", "Regenerate this workbook after any schema change: python tools/generators/make_intake_template.py "
-                 "(add --check to verify coverage).", None),
+        ("text", ("HITL overrides (paths.hitl_overrides) are a separate YAML written after the eda stage "
+                  "(specs/data/schemas/hitl_overrides.schema.json, ADR-006). Use exclude_from_training here "
+                  "only for exclusions known up front."), None),
+        ("text", ("To start from an existing configuration: python tools/scripts/intake_to_config.py "
+                  "--prefill pipeline_config.yaml -o filled.xlsx"), None),
+        ("text", ("Regenerate this workbook after any schema change: python tools/generators/make_intake_template.py "
+                  "(add --check to verify coverage)."), None),
         ("text", f"Schema fingerprint: {fingerprint}", None),
     ]
     for kind, a, b in rows:
@@ -1253,7 +1253,7 @@ def build_workbook() -> Workbook:
              "feature_engineering", "Derived_Features", "analytic_eda", "visual_eda", "EDA_Charts", "partitioning",
              "modeling", "Candidates", "hyperparameter_tuning", "Search_Spaces", "evaluation", "Custom_Metrics",
              "prediction", "Lists", "_meta"]
-    wb._sheets = [wb[name] for name in order]  # noqa: SLF001 - openpyxl has no public reorder API
+    wb._sheets = [wb[name] for name in order]  # openpyxl has no public reorder API
     wb.active = 0
     wb.properties.title = "Pipeline configuration intake template"
     wb.properties.creator = "tools/generators/make_intake_template.py"
