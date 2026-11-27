@@ -5,8 +5,8 @@ A **Spec-Driven Development (SDD)** repository where formal, machine-readable sp
 ## Quickstart
 
 ```bash
-# Install the engine with its development tools
-pip install -e ".[dev]"
+# Install the engine with its development tools, at the versions pinned in constraints.txt
+pip install -c constraints.txt -e ".[dev]"
 
 # View all available SDD workflow commands
 make help

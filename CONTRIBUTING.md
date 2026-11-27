@@ -12,7 +12,7 @@ This repository enforces **Spec-Driven Development (SDD)**. Formal specification
    - Author or update the relevant PRDs, ADRs, API contracts, data schemas, UI tokens, security policies, or Gherkin `.feature` files in `specs/`.
 2. **Lint & Validate (`tools/linters/`)**:
    - Run `make spec-lint` and `make spec-diff` to enforce style rules and prevent unintended breaking changes.
-   - Run `make lint`, `make typecheck` and `make architecture` before pushing; CI also runs `make audit`. To run ruff, spec-lint and codegen on every commit, run `pre-commit install` once (configured in `.pre-commit-config.yaml`).
+   - Run `make lint`, `make typecheck`, `make architecture` and `make coverage` before pushing; CI also runs `make audit`. After changing dependencies in `pyproject.toml`, run `make lock` and commit `constraints.txt`. To run ruff, spec-lint and codegen on every commit, run `pre-commit install` once (configured in `.pre-commit-config.yaml`).
 3. **Generate Artifacts (`src/ml_cycle/generated/` & `docs/rendered/`)**:
    - Run `make codegen` to compile specs into typed DTOs, clients, server stubs, mocks, and static docs.
    - **Never manually edit files inside `src/ml_cycle/generated/` or `docs/rendered/`.**

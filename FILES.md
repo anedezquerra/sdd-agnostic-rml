@@ -64,18 +64,25 @@ tools/validators/validate_specs.py + tests/contract/  ──► check that all o
 * **Purpose:** Python project metadata (`sdd-ml-regression` 2.6.0, Python ≥ 3.11), build system and tool configuration.
 * **Defines:**
   * Runtime dependencies the specification requires, with lower bounds and the requirement each one serves (pyarrow for Parquet, scikit-learn ≥ 1.4 for `TargetEncoder`, ruamel.yaml for YAML 1.2, defusedxml for safe `.xlsx`, …).
-  * `dev` extras: pytest, pytest-bdd, pytest-xdist, jsonschema, gherkin-official, datamodel-code-generator, ruff (`>=0.15,<0.18`), mypy, import-linter, pip-audit, pre-commit.
-  * setuptools package discovery under `src/`; pytest test paths `tests/` and import paths `src/` and `tests/fixtures/generators/` (so tests import `synthetic` without editing `sys.path`); ruff line length 100 with `src/ml_cycle/generated` excluded and its rule set pinned (pyflakes, basic pycodestyle errors, import order, bugbear, comprehensions, pyupgrade, performance, implicit string concatenation, unused `noqa`; `ISC003` and `PERF401` ignored) so a new ruff release cannot change the gate; pytest runs with `--strict-markers`; import-linter contracts for ADR-004; mypy checks `src/ml_cycle` (generated code excluded, untyped scientific libraries ignored).
-* **Note:** Versions are lower bounds only; add a lock file before production use.
+  * `dev` extras: pytest, pytest-bdd, pytest-xdist, jsonschema, gherkin-official, datamodel-code-generator, ruff (`>=0.15,<0.18`), mypy, import-linter, pip-audit, pre-commit, pytest-cov, uv (resolves the lock file).
+  * setuptools package discovery under `src/`; pytest test paths `tests/` and import paths `src/` and `tests/fixtures/generators/` (so tests import `synthetic` without editing `sys.path`); ruff line length 100 with `src/ml_cycle/generated` excluded and its rule set pinned (pyflakes, basic pycodestyle errors, import order, bugbear, comprehensions, pyupgrade, performance, implicit string concatenation, unused `noqa`; `ISC003` and `PERF401` ignored) so a new ruff release cannot change the gate; pytest runs with `--strict-markers`; import-linter contracts for ADR-004; coverage measures `ml_cycle` with branches (generated code omitted) and fails under 75%; mypy checks `src/ml_cycle` (generated code excluded, untyped scientific libraries ignored).
+* **Note:** Versions here are lower bounds; the exact versions live in [constraints.txt](constraints.txt).
 * **Authority:** Source of truth for packaging and tool settings.
 
+### [constraints.txt](constraints.txt)
+* **Purpose:** The lock file: every runtime and dev dependency, direct and transitive, pinned to one version, resolved by `make lock` (uv) for Python 3.11–3.13 on every platform (environment markers where versions differ). `make install` and CI install with `pip install -c constraints.txt -e ".[dev]"`, so local and CI environments match.
+* **Note:** Regenerated, never edited by hand. Run `make lock` after changing dependencies in `pyproject.toml`; a contract test fails when a declared dependency is not pinned.
+* **Authority:** Generated from `pyproject.toml`.
+
 ### [Makefile](Makefile)
-* **Purpose:** The task runner behind the workflow: `help`, `fixtures`, `intake-template`, `lint`, `typecheck`, `audit`, `spec-lint`, `spec-diff`, `codegen`, `verify-drift`, `test-unit`, `test-integration`, `test-contract`, `test-acceptance`, `test-all`, `docs-build`.
+* **Purpose:** The task runner behind the workflow: `help`, `install`, `lock`, `coverage`, `fixtures`, `intake-template`, `lint`, `typecheck`, `audit`, `spec-lint`, `spec-diff`, `codegen`, `verify-drift`, `test-unit`, `test-integration`, `test-contract`, `test-acceptance`, `test-all`, `docs-build`.
 * **What is real today:**
   * `spec-lint` runs [tools/validators/validate_specs.py](tools/validators/validate_specs.py).
   * `spec-diff` runs [tools/validators/spec_diff.py](tools/validators/spec_diff.py) against `BASE_REF` (default `origin/main`) and skips when that ref does not exist.
   * `test-contract` runs [tests/contract/](tests/contract/test_spec_consistency.py) and must pass.
   * `test-unit`, `test-integration`, `test-acceptance` run pytest on their folders; an empty folder fails (pytest exit code 5).
+  * `install` installs the engine and dev tools at the versions in `constraints.txt`; `lock` re-resolves that file with uv.
+  * `coverage` runs the unit, integration and contract suites with coverage and fails under the floor set in `pyproject.toml`.
   * `lint` runs ruff, `typecheck` runs mypy, `architecture` runs import-linter (ADR-004), `audit` runs pip-audit on the project's resolved runtime dependencies.
   * `codegen` copies the schemas and decision tables into the engine package and writes the contract version; `verify-drift` fails when that output differs from what is committed (tracked or untracked).
   * `fixtures` regenerates the invalid-fixture catalogue; `intake-template` regenerates the configuration intake workbook; `docs-build` is labelled "not implemented yet".
@@ -104,7 +111,7 @@ tools/validators/validate_specs.py + tests/contract/  ──► check that all o
 * **Authority:** Governance.
 
 ### [.github/workflows/sdd-ci.yml](.github/workflows/sdd-ci.yml)
-* **Purpose:** CI on pushes and pull requests to `main`. Job 1 lints specs, checks contract version bumps against the base branch (full git history is fetched for this) and verifies zero code-generation drift; job 2 runs ruff, mypy, import-linter and pip-audit; job 3 runs contract, unit and integration tests on Python 3.11, 3.12 and 3.13; job 4 runs the acceptance suite on Python 3.11. Every job installs `.[dev]` with pip caching.
+* **Purpose:** CI on pushes and pull requests to `main`. Job 1 lints specs, checks contract version bumps against the base branch (full git history is fetched for this) and verifies zero code-generation drift; job 2 runs ruff, mypy, import-linter and pip-audit; job 3 runs unit, integration and contract tests with the coverage floor (`make coverage`) on Python 3.11, 3.12 and 3.13; job 4 runs the acceptance suite on Python 3.11. Every job installs `.[dev]` at the versions in `constraints.txt`, with pip caching.
 * **Relations:** Calls the [Makefile](Makefile) targets, so it is exactly as strict as those targets.
 * **Authority:** Governance.
 
@@ -514,7 +521,7 @@ Generated by [tools/generators/make_invalid_fixtures.py](tools/generators/make_i
 
 ### [tests/contract/test_spec_consistency.py](tests/contract/test_spec_consistency.py)
 * **Purpose:** Runnable contract tests (46 today) that need no implementation: every validator check as its own test (including the step catalogue and the invalid fixtures), 28 deliberately broken configurations that the schema must reject, YAML 1.2 and duplicate-key loader behavior, and a sample run manifest that must satisfy its schema.
-* **Relations:** Imports [tools/validators/validate_specs.py](tools/validators/validate_specs.py); run by `make test-contract` in CI.
+* **Relations:** Imports [tools/validators/validate_specs.py](tools/validators/validate_specs.py); run by `make coverage` in CI.
 * **Authority:** Derived (enforces consistency between sources of truth).
 
 ### [tests/contract/test_reference_plugins.py](tests/contract/test_reference_plugins.py)
