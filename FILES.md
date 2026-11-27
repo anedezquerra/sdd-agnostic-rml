@@ -64,18 +64,19 @@ tools/validators/validate_specs.py + tests/contract/  ──► check that all o
 * **Purpose:** Python project metadata (`sdd-ml-regression` 2.6.0, Python ≥ 3.11), build system and tool configuration.
 * **Defines:**
   * Runtime dependencies the specification requires, with lower bounds and the requirement each one serves (pyarrow for Parquet, scikit-learn ≥ 1.4 for `TargetEncoder`, ruamel.yaml for YAML 1.2, defusedxml for safe `.xlsx`, …).
-  * `dev` extras: pytest, pytest-bdd, jsonschema, gherkin-official, datamodel-code-generator, ruff, mypy.
-  * setuptools package discovery under `src/`; pytest test paths `tests/` and import path `src/`; ruff line length 100 with `src/ml_cycle/generated` excluded.
+  * `dev` extras: pytest, pytest-bdd, pytest-xdist, jsonschema, gherkin-official, datamodel-code-generator, ruff, mypy, pip-audit, pre-commit.
+  * setuptools package discovery under `src/`; pytest test paths `tests/` and import paths `src/` and `tests/fixtures/generators/` (so tests import `synthetic` without editing `sys.path`); ruff line length 100 with `src/ml_cycle/generated` excluded and its rule set pinned (`E4`, `E7`, `E9`, `F`) so a new ruff release cannot change the gate; mypy checks `src/ml_cycle` (generated code excluded, untyped scientific libraries ignored).
 * **Note:** Versions are lower bounds only; add a lock file before production use.
 * **Authority:** Source of truth for packaging and tool settings.
 
 ### [Makefile](Makefile)
-* **Purpose:** The task runner behind the workflow: `help`, `fixtures`, `intake-template`, `spec-lint`, `spec-diff`, `codegen`, `verify-drift`, `test-unit`, `test-integration`, `test-contract`, `test-acceptance`, `test-all`, `docs-build`.
+* **Purpose:** The task runner behind the workflow: `help`, `fixtures`, `intake-template`, `lint`, `typecheck`, `audit`, `spec-lint`, `spec-diff`, `codegen`, `verify-drift`, `test-unit`, `test-integration`, `test-contract`, `test-acceptance`, `test-all`, `docs-build`.
 * **What is real today:**
   * `spec-lint` runs [tools/validators/validate_specs.py](tools/validators/validate_specs.py).
   * `spec-diff` runs [tools/validators/spec_diff.py](tools/validators/spec_diff.py) against `BASE_REF` (default `origin/main`) and skips when that ref does not exist.
   * `test-contract` runs [tests/contract/](tests/contract/test_spec_consistency.py) and must pass.
-  * `test-unit`, `test-integration`, `test-acceptance` run pytest on their folders and treat "no tests collected" as success until those suites exist.
+  * `test-unit`, `test-integration`, `test-acceptance` run pytest on their folders; an empty folder fails (pytest exit code 5).
+  * `lint` runs ruff, `typecheck` runs mypy, `audit` runs pip-audit on the project's resolved runtime dependencies.
   * `codegen` copies the schemas and decision tables into the engine package and writes the contract version; `verify-drift` fails when that output differs from what is committed (tracked or untracked).
   * `fixtures` regenerates the invalid-fixture catalogue; `intake-template` regenerates the configuration intake workbook; `docs-build` is labelled "not implemented yet".
 * **Authority:** Governance (partly placeholder).
@@ -103,7 +104,7 @@ tools/validators/validate_specs.py + tests/contract/  ──► check that all o
 * **Authority:** Governance.
 
 ### [.github/workflows/sdd-ci.yml](.github/workflows/sdd-ci.yml)
-* **Purpose:** CI on pushes and pull requests to `main`. Job 1 lints specs, checks contract version bumps against the base branch (full git history is fetched for this) and verifies zero code-generation drift; job 2 runs contract (real), unit, integration and acceptance tests. Both jobs set up Python 3.11 with pip caching and install `.[dev]`.
+* **Purpose:** CI on pushes and pull requests to `main`. Job 1 lints specs, checks contract version bumps against the base branch (full git history is fetched for this) and verifies zero code-generation drift; job 2 runs ruff, mypy and pip-audit; job 3 runs contract, unit and integration tests on Python 3.11, 3.12 and 3.13; job 4 runs the acceptance suite on Python 3.11. Every job installs `.[dev]` with pip caching.
 * **Relations:** Calls the [Makefile](Makefile) targets, so it is exactly as strict as those targets.
 * **Authority:** Governance.
 
@@ -280,6 +281,11 @@ tools/validators/validate_specs.py + tests/contract/  ──► check that all o
 #### [matrices/out-of-range-actions.csv](specs/behavior/matrices/out-of-range-actions.csv)
 * **Purpose:** What each `out_of_range_action` does to the value and the row during training and during inference (where `drop_row` behaves as `coerce_to_nan` so every row is scored).
 * **Relations:** `FR-ING-03`, `FR-PRD-03`.
+* **Authority:** Source of truth.
+
+#### [matrices/deprecated-keys.csv](specs/behavior/matrices/deprecated-keys.csv)
+* **Purpose:** Deprecated configuration keys: dotted key path, the replacement path, and the configuration major version that removes it. The engine moves each to its replacement before schema validation, with `W-CFG-002`. Empty for the current contract.
+* **Relations:** `FR-VER-02`, ADR-008 §4; `config-validation.feature`.
 * **Authority:** Source of truth.
 
 #### [matrices/metric-direction.csv](specs/behavior/matrices/metric-direction.csv)
@@ -532,13 +538,23 @@ Generated by [tools/generators/make_invalid_fixtures.py](tools/generators/make_i
 * **Authority:** Derived (implements the contract).
 
 ### [tests/acceptance/conftest.py](tests/acceptance/conftest.py)
-* **Purpose:** pytest-bdd step definitions. Each step is declared in the step catalogue's own syntax with named parameters (`{key:string}`), so it reads like its `steps.md` entry. A per-scenario `Project` harness copies the reference configuration and plugins, edits configuration and data exactly as the steps say, runs the real CLI in-process, and inspects the manifest, the daily log and the Parquet artifacts. Network access is blocked for every scenario.
+* **Purpose:** Re-exports the harness fixtures and every step definition so each scenario module sees every step. pytest-bdd registers a step as a fixture in the module that defines it.
+* **Relations:** `harness.py` and the `steps_*.py` modules.
+* **Authority:** Derived.
+
+### [tests/acceptance/harness.py](tests/acceptance/harness.py)
+* **Purpose:** The shared acceptance harness: the catalogue-syntax parser (`cat`), the per-scenario `Project` (copies the reference configuration and plugins, edits configuration and data exactly as the steps say, runs the real CLI in-process, and inspects the manifest, the daily log and the Parquet artifacts), the spies, the `project` fixture, the fixture that blocks network access for every scenario, and helpers used by several step modules.
 * **Relations:** `steps.md`, `features/README.md`; drives `src/ml_cycle/adapters/inbound/cli.py`.
+* **Authority:** Derived.
+
+### [tests/acceptance/steps_*.py](tests/acceptance/)
+* **Purpose:** pytest-bdd step definitions, one module per domain: `steps_config` (configuration setup), `steps_data` (datasets and earlier runs), `steps_outcomes` (actions and shared outcomes), `steps_train`, `steps_eda`, `steps_evaluate`, `steps_predict`, and `steps_operations` (logging, faults, CLI and the estimator registry). Each step is declared in the step catalogue's own syntax with named parameters (`{key:string}`), so it reads like its `steps.md` entry.
+* **Relations:** `steps.md`; `harness.py`.
 * **Authority:** Derived.
 
 ### [tests/acceptance/test_validate_scenarios.py](tests/acceptance/test_validate_scenarios.py)
 * **Purpose:** Binds the 82 scenarios (153 test cases after outline expansion) that need only the `validate` stage: configuration validation, data ingestion, leakage at validate, partition creation, CLI usage and exit codes, security checks on configuration, plugin checks, run IDs and the daily log. Three cases skip on Windows (read-only directories, symlinks).
-* **Relations:** Scenarios needing later stages are added to `VALIDATE_SCENARIOS` (or a sibling module) as those stages are implemented.
+* **Relations:** `make spec-lint` checks that every scenario is bound exactly once across the `*_SCENARIOS` mappings and that every binding names an existing scenario.
 * **Authority:** Derived.
 
 ### [tests/integration/test_validate_run.py](tests/integration/test_validate_run.py)
@@ -563,15 +579,16 @@ Generated by [tools/generators/make_invalid_fixtures.py](tools/generators/make_i
 ## 5. `tools/` — automation
 
 ### [tools/validators/validate_specs.py](tools/validators/validate_specs.py)
-* **Purpose:** The specification linter behind `make spec-lint`. Fifteen checks:
+* **Purpose:** The specification linter behind `make spec-lint`. Sixteen checks:
   * schemas are valid JSON Schema; fixtures pass or fail their schema as intended (loaded as YAML 1.2 with duplicate keys rejected);
   * the spec's YAML block equals the reference fixture; the reference configuration raises no error under the data-free rule oracle (`config_semantics.py`); every invalid fixture fails for exactly its code and every configuration-only code has a fixture;
   * every feature file parses; every decision table is well-formed;
   * every error code is defined once, has the right severity, is used somewhere, and points to an existing requirement;
   * every referenced spec/test path exists; every `FR-*`/`SEC-*` requirement is tagged on at least one scenario, requirement tags appear on scenarios only, and every tag is a real requirement; every error code is positively asserted by a scenario;
   * every concrete step matches exactly one step-catalogue pattern and every pattern is used;
+  * every scenario is bound exactly once by a `*_SCENARIOS` mapping in `tests/acceptance/test_*.py`, and every binding names a scenario that exists;
   * the spec header's contract version equals the fixture's `config_version`; the schema, `metric-direction.csv` and `metric-definitions.md` list the same metrics;
-  * no mojibake and no pre-ADR-004 source paths.
+  * no mojibake and no pre-ADR-004 source paths in files git tracks or would track (ignored files are skipped).
 * **Relations:** Imported by `tests/contract/test_spec_consistency.py`. Paths that are referenced before they exist are listed in its `PLANNED_PATHS`.
 * **Authority:** Governance.
 
@@ -654,6 +671,7 @@ Copies of the machine-readable specification the engine reads at runtime, plus t
 | :--- | :--- |
 | [__init__.py](src/ml_cycle/generated/__init__.py) | package marker |
 | [contract.py](src/ml_cycle/generated/contract.py) | `main specification header` |
+| [specs/behavior/matrices/deprecated-keys.csv](src/ml_cycle/generated/specs/behavior/matrices/deprecated-keys.csv) | `specs/behavior/matrices/deprecated-keys.csv` |
 | [specs/behavior/matrices/derived-feature-operations.csv](src/ml_cycle/generated/specs/behavior/matrices/derived-feature-operations.csv) | `specs/behavior/matrices/derived-feature-operations.csv` |
 | [specs/behavior/matrices/error-policy.csv](src/ml_cycle/generated/specs/behavior/matrices/error-policy.csv) | `specs/behavior/matrices/error-policy.csv` |
 | [specs/behavior/matrices/estimator-registry.csv](src/ml_cycle/generated/specs/behavior/matrices/estimator-registry.csv) | `specs/behavior/matrices/estimator-registry.csv` |

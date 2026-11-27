@@ -5,18 +5,16 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import sys
 from pathlib import Path
 
 import pandas as pd
 from jsonschema import Draft202012Validator
+from synthetic import make_synthetic_regression, write_dataset
 
 from ml_cycle.adapters.inbound.cli import main
 from ml_cycle.adapters.outbound.files import sha256_file
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tests/fixtures/generators"))
-from synthetic import make_synthetic_regression, write_dataset  # noqa: E402
 
 
 def _project(tmp_path: Path) -> Path:

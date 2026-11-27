@@ -13,6 +13,7 @@ import csv
 import io
 import json
 import re
+import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -264,11 +265,21 @@ def check_code_assertions(root: Path) -> list[str]:
     return [f"code {c} is never asserted by a scenario" for c in defined if c not in asserted]
 
 
+def repo_files(root: Path) -> list[Path]:
+    """Files git tracks or would track (respecting .gitignore); every file outside .git when root is not a repository."""
+    try:
+        out = subprocess.run(
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            cwd=root, capture_output=True, check=True,
+        ).stdout.decode("utf-8")
+    except (OSError, subprocess.CalledProcessError):
+        return [f for f in root.rglob("*") if ".git" not in f.relative_to(root).parts and f.is_file()]
+    return [root / rel for rel in sorted(set(out.split("\0"))) if rel and (root / rel).is_file()]
+
+
 def check_text_hygiene(root: Path) -> list[str]:
     problems = []
-    for f in root.rglob("*"):
-        if ".git" in f.parts or not f.is_file():
-            continue
+    for f in repo_files(root):
         if f.suffix not in {".md", ".yml", ".yaml", ".toml", ".json", ".feature", ".csv", ".py"} and f.name not in {"Makefile", ".gitignore", ".gitattributes"}:
             continue
         rel = f.relative_to(root).as_posix()
@@ -393,6 +404,49 @@ def check_metric_lists(root: Path) -> list[str]:
     return problems
 
 
+ACCEPTANCE_TESTS = "tests/acceptance"
+
+
+def declared_scenarios(root: Path) -> set[tuple[str, str]]:
+    """(feature file, scenario name) for every Scenario and Scenario Outline."""
+    found = set()
+    for f in sorted((root / "specs/behavior/features").glob("*.feature")):
+        doc = Parser().parse(TokenScanner(f.read_text(encoding="utf-8")))
+        for child in doc["feature"]["children"]:
+            for node in [child] + [c for c in child.get("rule", {}).get("children", [])]:
+                if "scenario" in node:
+                    found.add((f.name, node["scenario"]["name"].strip()))
+    return found
+
+
+def bound_scenarios(root: Path) -> list[tuple[str, str, str]]:
+    """(test module, feature file, scenario name) from each `*_SCENARIOS` literal in tests/acceptance."""
+    import ast
+
+    found = []
+    for f in sorted((root / ACCEPTANCE_TESTS).glob("test_*.py")):
+        for node in ast.parse(f.read_text(encoding="utf-8")).body:
+            target = node.target if isinstance(node, ast.AnnAssign) else node.targets[0] if isinstance(node, ast.Assign) else None
+            if isinstance(target, ast.Name) and target.id.endswith("_SCENARIOS") and node.value is not None:
+                for feature, names in ast.literal_eval(node.value).items():
+                    found += [(f.name, feature, name) for name in names]
+    return found
+
+
+def check_scenario_bindings(root: Path) -> list[str]:
+    """Every scenario is bound exactly once, and every binding names a scenario that exists."""
+    declared = declared_scenarios(root)
+    bound = bound_scenarios(root)
+    problems = [f"{module}: binds unknown scenario {feature}: {name!r}"
+                for module, feature, name in bound if (feature, name) not in declared]
+    counts: dict[tuple[str, str], int] = {}
+    for _, feature, name in bound:
+        counts[(feature, name)] = counts.get((feature, name), 0) + 1
+    problems += [f"{feature}: scenario {name!r} is bound {n} times" for (feature, name), n in sorted(counts.items()) if n > 1]
+    problems += [f"{feature}: scenario {name!r} is not bound in {ACCEPTANCE_TESTS}" for feature, name in sorted(declared - set(counts))]
+    return problems
+
+
 CHECKS: dict[str, Callable[[Path], list[str]]] = {
     "schemas": check_schemas,
     "fixtures": check_fixtures,
@@ -405,6 +459,7 @@ CHECKS: dict[str, Callable[[Path], list[str]]] = {
     "traceability": check_traceability,
     "code-assertions": check_code_assertions,
     "step-catalogue": check_step_catalogue,
+    "scenario-bindings": check_scenario_bindings,
     "invalid-fixtures": check_invalid_fixtures,
     "versions": check_versions,
     "metric-lists": check_metric_lists,

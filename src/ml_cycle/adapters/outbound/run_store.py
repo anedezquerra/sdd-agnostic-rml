@@ -32,7 +32,7 @@ def utc_now() -> datetime:
 
 def _pid_alive(pid: int) -> bool:
     """Whether a process exists. Never uses os.kill on Windows, where it terminates the process."""
-    if os.name == "nt":
+    if sys.platform == "win32":  # sys.platform (not os.name) so mypy skips this branch on other platforms
         import ctypes
 
         kernel32 = ctypes.windll.kernel32

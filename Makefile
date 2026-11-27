@@ -1,8 +1,6 @@
-.PHONY: help fixtures intake-template spec-lint spec-diff codegen verify-drift test-unit test-integration test-contract test-acceptance test-all docs-build
+.PHONY: help fixtures intake-template lint typecheck audit spec-lint spec-diff codegen verify-drift test-unit test-integration test-contract test-acceptance test-all docs-build
 
 PYTHON ?= python
-# pytest exits with 5 when a folder has no tests yet; treat that as success until the suite exists.
-PYTEST_ALLOW_EMPTY = || [ $$? -eq 5 ]
 # Parallel pytest workers for the acceptance suite (pytest-xdist); each train scenario is a full train run.
 PYTEST_WORKERS ?= auto
 
@@ -14,6 +12,15 @@ fixtures: ## Regenerate tests/fixtures/invalid/config/ from the reference config
 
 intake-template: ## Regenerate assets/pipeline_config_intake_template.xlsx from the configuration schema
 	$(PYTHON) tools/generators/make_intake_template.py
+
+lint: ## Check style with ruff
+	$(PYTHON) -m ruff check .
+
+typecheck: ## Type-check the engine with mypy (configured in pyproject.toml)
+	$(PYTHON) -m mypy
+
+audit: ## Scan the project's resolved runtime dependencies for known vulnerabilities with pip-audit
+	$(PYTHON) -m pip_audit .
 
 spec-lint: ## Check schemas, fixtures, decision tables, features, step catalogue, error codes, paths and traceability
 	$(PYTHON) tools/validators/validate_specs.py
@@ -30,16 +37,16 @@ verify-drift: codegen ## Fail if src/ml_cycle/generated/ or docs/rendered/ diffe
 	@test -z "$$(git status --porcelain -- src/ml_cycle/generated docs/rendered)" || (git status --porcelain -- src/ml_cycle/generated docs/rendered; echo "[SDD] generated files are out of date: run make codegen and commit"; exit 1)
 
 test-unit: ## Run isolated domain and use-case tests (tests/unit)
-	$(PYTHON) -m pytest tests/unit -q $(PYTEST_ALLOW_EMPTY)
+	$(PYTHON) -m pytest tests/unit -q
 
 test-integration: ## Run adapter and infrastructure integration tests (tests/integration)
-	$(PYTHON) -m pytest tests/integration -q $(PYTEST_ALLOW_EMPTY)
+	$(PYTHON) -m pytest tests/integration -q
 
 test-contract: ## Verify specs, schemas and fixtures agree (tests/contract)
 	$(PYTHON) -m pytest tests/contract -q
 
 test-acceptance: ## Execute Gherkin BDD scenarios from specs/behavior (tests/acceptance); PYTEST_WORKERS=auto
-	$(PYTHON) -m pytest tests/acceptance -q -n $(PYTEST_WORKERS) $(PYTEST_ALLOW_EMPTY)
+	$(PYTHON) -m pytest tests/acceptance -q -n $(PYTEST_WORKERS)
 
 test-all: test-unit test-integration test-contract test-acceptance ## Execute all verification suites
 

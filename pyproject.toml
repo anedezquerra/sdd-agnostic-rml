@@ -40,6 +40,8 @@ dev = [
     "datamodel-code-generator>=0.25",
     "ruff>=0.4.0",
     "mypy>=1.10.0",
+    "pip-audit>=2.7",
+    "pre-commit>=3.7",
 ]
 
 [tool.setuptools.packages.find]
@@ -50,9 +52,20 @@ ml_cycle = ["generated/specs/**/*.json", "generated/specs/**/*.csv"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "tests/fixtures/generators"]  # the synthetic-data generators are imported as `synthetic`
 filterwarnings = ["ignore::pytest.PytestUnknownMarkWarning"]  # feature tags such as @FR-ING-01 become marks
 
 [tool.ruff]
 line-length = 100
 extend-exclude = ["src/ml_cycle/generated"]
+
+[tool.ruff.lint]
+# Pinned so a new ruff release cannot change what `make lint` enforces (ruff 0.17 widened its defaults).
+select = ["E4", "E7", "E9", "F"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src/ml_cycle"]
+exclude = ["src/ml_cycle/generated/"]
+# Scientific dependencies ship no type information; type-check the engine's own code only.
+ignore_missing_imports = true

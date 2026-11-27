@@ -31,7 +31,7 @@ Adding an optional property with a default that preserves previous behavior, add
 
 ### 4. Compatibility guarantees
 * An engine supports exactly one configuration **major** version and every minor version up to its own (`E-CFG-015` otherwise). Engine major = configuration major.
-* A deprecated configuration key keeps working for at least one further minor version and raises `W-CFG-002` naming its replacement; it is removed only in the next major. The engine keeps a deprecation table (deprecated key path → replacement path and the major version that removes it) and moves each deprecated key to its replacement before schema validation; when both are given, the replacement wins. Contract 2.6 deprecates no key.
+* A deprecated configuration key keeps working for at least one further minor version and raises `W-CFG-002` naming its replacement; it is removed only in the next major. The deprecation table is `specs/behavior/matrices/deprecated-keys.csv` (deprecated key path → replacement path and the major version that removes it), copied into the engine by `make codegen`; the engine moves each deprecated key to its replacement before schema validation; when both are given, the replacement wins. Contract 2.6 deprecates no key.
 * The engine reads bundles and manifests with the same major version and a minor version not above its own. Anything else is `E-PRD-006` (bundles) or `E-RUN-007` (manifests). Old runs are never migrated in place; re-run them with the new engine.
 * Error codes are never renumbered or reused; a retired code leaves a gap.
 
