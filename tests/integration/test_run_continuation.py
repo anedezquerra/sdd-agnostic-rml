@@ -17,12 +17,11 @@ from typing import Any
 
 import pytest
 from jsonschema import Draft202012Validator
+from synthetic import make_synthetic_regression, write_dataset
 
 from ml_cycle.adapters.inbound.cli import main
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tests/fixtures/generators"))
-from synthetic import make_synthetic_regression, write_dataset  # noqa: E402
 
 
 class Run:

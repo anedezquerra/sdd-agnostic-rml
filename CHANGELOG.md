@@ -5,11 +5,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Specifications (`specs/`)
+- New decision table `specs/behavior/matrices/deprecated-keys.csv` (deprecated key path, replacement and the major version that removes it), copied into the engine by `make codegen`. ADR-008 §4 now names it. The table is empty: the current contract deprecates no key.
+
+### Implementation (`src/ml_cycle/`)
+- The configuration loader reads its deprecation table from the generated `deprecated-keys.csv` and its output-directory keys from the configuration schema (`paths.output_root` and every `paths.*_dir`), instead of hard-coded copies. The train use case reuses the acquisition-time order from `config_rules`. No behaviour change.
+- A key-function type error in `config_rules.py` is fixed so the package passes mypy.
+
 ### Tooling
+- spec-lint's text-hygiene check lists files with `git ls-files`, so files git ignores (for example local worktrees under `.claude/worktrees/`) no longer fail the check.
+- New spec-lint check `scenario-bindings`: every scenario is bound exactly once by the `*_SCENARIOS` mappings in `tests/acceptance/`, and every binding names an existing scenario. A renamed scenario now fails spec-lint instead of a test run.
+- New Makefile targets `lint` (ruff), `typecheck` (mypy, configured in `pyproject.toml`) and `audit` (pip-audit on the project's runtime dependencies). `PYTEST_ALLOW_EMPTY` is removed, so an empty test folder now fails.
+- CI runs lint, type-check and dependency audit in a new job, and the contract, unit and integration tests on Python 3.11, 3.12 and 3.13. The acceptance suite runs in its own job on Python 3.11.
+- `.pre-commit-config.yaml` runs ruff, spec-lint and codegen before each commit. `pip-audit` and `pre-commit` are added to the `dev` extras.
 - `tools/generators/make_intake_template.py` (`make intake-template`) generates `assets/pipeline_config_intake_template.xlsx`, an Excel intake questionnaire for a new dataset: instructions with live checks, a dataset profile, one sheet per top-level configuration section with one row per key (description, type, required, default, allowed values as dropdowns, constraints, rules), a column dictionary for `variables` and tables for derived features, charts, candidates, search spaces and custom metrics. `--check` verifies that every key of the configuration schema is covered and that the workbook matches the current schema.
 - `tools/scripts/intake_to_config.py` converts a filled intake workbook into `pipeline_config.yaml`, reporting unreadable cells by sheet and cell and checking the result with the schema and every data-free rule; `--prefill` writes a workbook from an existing configuration.
 
 ### Tests (`tests/`)
+- `tests/acceptance/conftest.py` (about 4,000 lines) is split into `harness.py` (parsers, `Project`, spies, fixtures and shared helpers) and one step module per domain (`steps_config`, `steps_data`, `steps_outcomes`, `steps_train`, `steps_eda`, `steps_evaluate`, `steps_predict`, `steps_operations`). The conftest re-exports the same 394 step definitions under the same names.
+- `tests/fixtures/generators/` is on pytest's `pythonpath`, replacing `sys.path.insert` calls in the test modules.
+- Contract tests for the text-hygiene check skipping git-ignored files and for the scenario-bindings check reporting unbound and unknown scenarios.
 - `tests/contract/test_intake_template.py`: the intake workbook covers every configuration schema key and was generated from the current schema; the reference configuration round-trips through the converter unchanged.
 
 ## [2.5.0] - 2026-11-24

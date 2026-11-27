@@ -30,9 +30,8 @@ jobs:
       - name: Regenerate Artifacts & Verify Zero Drift
         run: make verify-drift
 
-  verification-suites:
-    name: 2. Contract, Unit, Integration & Acceptance Tests
-    needs: spec-validation-and-drift
+  code-quality:
+    name: 2. Lint, Type-Check & Audit Dependencies
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -45,11 +44,53 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
+      - name: Lint (ruff)
+        run: make lint
+      - name: Type-Check (mypy)
+        run: make typecheck
+      - name: Audit Dependencies (pip-audit)
+        run: make audit
+
+  fast-suites:
+    name: 3. Contract, Unit & Integration Tests (Python ${{ matrix.python-version }})
+    needs: [spec-validation-and-drift, code-quality]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
       - name: Run Contract Tests
         run: make test-contract
       - name: Run Unit & Integration Tests
         run: |
           make test-unit
           make test-integration
+
+  acceptance:
+    name: 4. Behavioral Acceptance Tests
+    needs: fast-suites
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
       - name: Run Behavioral Acceptance Tests
         run: make test-acceptance

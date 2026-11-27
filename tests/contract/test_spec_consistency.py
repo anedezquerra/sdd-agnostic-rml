@@ -129,3 +129,23 @@ def test_example_run_manifest_is_valid() -> None:
     }
     errors = list(_schema("run_manifest").iter_errors(manifest))
     assert not errors, [e.message for e in errors]
+
+
+def test_text_hygiene_skips_git_ignored_files(tmp_path: Path) -> None:
+    import subprocess
+
+    stale = "see " + "src/" + "core/x.py\n"  # split so this file does not trip the check itself
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / ".gitignore").write_text("ignored/\n", encoding="utf-8")
+    (tmp_path / "ignored").mkdir()
+    (tmp_path / "ignored/notes.md").write_text(stale, encoding="utf-8")
+    (tmp_path / "tracked.md").write_text(stale, encoding="utf-8")
+    assert validate_specs.check_text_hygiene(tmp_path) == ["tracked.md: stale pre-ADR-004 source path"]
+
+
+def test_scenario_bindings_report_unbound_and_unknown_scenarios(monkeypatch: pytest.MonkeyPatch) -> None:
+    (first, *rest) = validate_specs.bound_scenarios(ROOT)
+    monkeypatch.setattr(validate_specs, "bound_scenarios", lambda root: [*rest, (first[0], first[1], "Renamed")])
+    problems = validate_specs.check_scenario_bindings(ROOT)
+    assert f"{first[0]}: binds unknown scenario {first[1]}: 'Renamed'" in problems
+    assert f"{first[1]}: scenario {first[2]!r} is not bound in tests/acceptance" in problems

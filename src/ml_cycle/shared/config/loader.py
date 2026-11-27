@@ -26,11 +26,17 @@ from ml_cycle.shared.errors import Finding, Notices, PipelineError
 GENERATED = Path(__file__).resolve().parents[2] / "generated"
 SCHEMA = GENERATED / "specs/data/schemas/pipeline_config.schema.json"
 REGISTRY = GENERATED / "specs/behavior/matrices/estimator-registry.csv"
-OUTPUT_DIR_KEYS = ("output_root", "reports_dir", "models_dir", "figures_dir", "temp_parquet_dir", "manifests_dir", "logs_dir")
+DEPRECATIONS = GENERATED / "specs/behavior/matrices/deprecated-keys.csv"
+# Output directories: `paths.output_root` and every `paths.*_dir` key the schema defines.
+OUTPUT_DIR_KEYS = tuple(
+    k for k in json.loads(SCHEMA.read_text(encoding="utf-8"))["properties"]["paths"]["properties"]
+    if k == "output_root" or k.endswith("_dir"))
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
-# Deprecated configuration keys (FR-VER-02, ADR-008 §4): dotted mapping path -> (replacement path, the
-# configuration major version that removes it). Contract 2.5 deprecates no key.
-DEPRECATED_KEYS: dict[str, tuple[str, str]] = {}
+# Deprecated configuration keys (FR-VER-02, ADR-008 §4) from deprecated-keys.csv: dotted mapping path ->
+# (replacement path, the configuration major version that removes it).
+DEPRECATED_KEYS: dict[str, tuple[str, str]] = {
+    r["key"]: (r["replacement"], r["removed_in"])
+    for r in csv.DictReader(io.StringIO(DEPRECATIONS.read_text(encoding="utf-8")))}
 
 
 @dataclass

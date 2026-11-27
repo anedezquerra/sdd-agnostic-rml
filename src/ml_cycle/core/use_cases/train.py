@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 from sklearn.pipeline import Pipeline
 
+from ml_cycle.core.domain.config_rules import ACQUISITION_ORDER
 from ml_cycle.core.domain.estimators import ModelFactory, target_wrapped
 from ml_cycle.core.domain.features import DerivedFeatures, outlier_bounds, outlier_mask, output_columns
 from ml_cycle.core.domain.metrics import CUSTOM_PREFIX, MetricSuite
@@ -29,7 +30,6 @@ from ml_cycle.core.domain.preprocessing import FeatureBuilder, feature_specs, is
 from ml_cycle.core.domain.selection import Ranked, beats, promote, rank
 from ml_cycle.shared.errors import Notices, PipelineError
 
-ACQUISITION_ORDER = {"long_before_target": 0, "near_target": 1, "after_target": 2}
 Progress = Callable[[str, dict[str, Any]], None]
 
 

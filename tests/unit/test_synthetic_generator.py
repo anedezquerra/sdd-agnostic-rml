@@ -2,14 +2,9 @@
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests/fixtures/generators"))
-from synthetic import make_inference_frame, make_synthetic_regression  # noqa: E402
+from synthetic import make_inference_frame, make_synthetic_regression
 
 COLUMNS = ["record_id", "event_timestamp", "entity_group_id", "sensor_temp_c", "near_event_pressure",
            "service_tier", "region_code", "post_inspection_notes", "target_yield"]

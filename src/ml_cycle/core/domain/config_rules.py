@@ -278,7 +278,7 @@ def _feature_engineering(cfg: dict[str, Any], base: Path, root: Path, variables:
             add("E-CFG-019", f"{name}: input types {types} not allowed for {d['operation']}")
         if d["operation"] == "bin" and not 2 <= d.get("params", {}).get("n_bins", 0) <= 100:
             add("E-CFG-019", f"{name}: bin needs n_bins between 2 and 100")
-        acquisition = max(acquisitions, key=ACQUISITION_ORDER.get, default="long_before_target")
+        acquisition = max(acquisitions, key=lambda a: ACQUISITION_ORDER.get(a, -1), default="long_before_target")
         if target_input or acquisition == "after_target":
             add("E-LEAK-002", f"{name} is derived from the target or an after_target variable")
             acquisition = "after_target"

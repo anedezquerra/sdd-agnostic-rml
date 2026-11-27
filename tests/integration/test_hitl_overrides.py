@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import shutil
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -18,12 +17,11 @@ import pandas as pd
 import pytest
 from jsonschema import Draft202012Validator
 from ruamel.yaml import YAML
+from synthetic import make_synthetic_regression, write_dataset
 
 from ml_cycle.adapters.inbound.cli import main
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tests/fixtures/generators"))
-from synthetic import make_synthetic_regression, write_dataset  # noqa: E402
 
 OVERRIDES = "hitl_overrides.yaml"
 
