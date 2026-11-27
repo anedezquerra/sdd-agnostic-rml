@@ -60,3 +60,6 @@ tmp/
 /artifacts/
 /logs/
 /data/
+.coverage
+.coverage.*
+htmlcov/

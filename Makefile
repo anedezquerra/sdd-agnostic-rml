@@ -1,4 +1,4 @@
-.PHONY: help fixtures intake-template lint typecheck architecture audit spec-lint spec-diff codegen verify-drift test-unit test-integration test-contract test-acceptance test-all docs-build
+.PHONY: help install lock coverage fixtures intake-template lint typecheck architecture audit spec-lint spec-diff codegen verify-drift test-unit test-integration test-contract test-acceptance test-all docs-build
 
 PYTHON ?= python
 # Parallel pytest workers for the acceptance suite (pytest-xdist); each train scenario is a full train run.
@@ -6,6 +6,12 @@ PYTEST_WORKERS ?= auto
 
 help: ## Show available Spec-Driven Development commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
+
+install: ## Install the engine and dev tools at the versions pinned in constraints.txt
+	$(PYTHON) -m pip install -c constraints.txt -e ".[dev]"
+
+lock: ## Re-resolve constraints.txt (Python 3.11-3.13, every platform) after changing dependencies in pyproject.toml
+	$(PYTHON) -m uv pip compile pyproject.toml --extra dev --universal --python-version 3.11 --custom-compile-command "make lock" -q -o constraints.txt
 
 fixtures: ## Regenerate tests/fixtures/invalid/config/ from the reference configuration
 	$(PYTHON) tools/generators/make_invalid_fixtures.py
@@ -50,6 +56,9 @@ test-contract: ## Verify specs, schemas and fixtures agree (tests/contract)
 
 test-acceptance: ## Execute Gherkin BDD scenarios from specs/behavior (tests/acceptance); PYTEST_WORKERS=auto
 	$(PYTHON) -m pytest tests/acceptance -q -n $(PYTEST_WORKERS)
+
+coverage: ## Run the unit, integration and contract suites with coverage; fails under the floor in pyproject.toml
+	$(PYTHON) -m pytest tests/unit tests/integration tests/contract -q --cov --cov-report=term-missing
 
 test-all: test-unit test-integration test-contract test-acceptance ## Execute all verification suites
 

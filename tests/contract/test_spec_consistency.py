@@ -9,7 +9,9 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import re
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -156,3 +158,17 @@ def test_feature_tags_report_a_tag_outside_the_vocabulary(monkeypatch: pytest.Mo
     monkeypatch.setattr(validate_specs, "feature_tags", lambda root: tags)
     assert validate_specs.check_feature_tags(ROOT) == [
         "x.feature: tag @stage-trian is not in the tag table of specs/behavior/features/README.md"]
+
+
+def _dist(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def test_constraints_pin_every_declared_dependency():
+    """constraints.txt (make lock) pins each runtime and dev dependency of pyproject.toml."""
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    declared = {_dist(re.match(r"[A-Za-z0-9_.\-]+", r).group()) for r in
+                project["dependencies"] + project["optional-dependencies"]["dev"]}
+    pinned = {_dist(m) for m in re.findall(r"^([A-Za-z0-9_.\-]+)==", (ROOT / "constraints.txt").read_text(
+        encoding="utf-8"), flags=re.M)}
+    assert not declared - pinned, f"run make lock: {sorted(declared - pinned)} not pinned in constraints.txt"
