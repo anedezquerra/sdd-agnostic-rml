@@ -88,7 +88,7 @@ W-TRN-003,warning,train,The champion's selection score does not beat the naive r
 W-TRN-004,warning,train,Promoted candidate's improvement over the baseline is smaller than the std of its CV fold scores,Continue; decision unchanged,FR-MOD-05
 W-TRN-005,warning,train,A feature has at most one distinct non-missing value in the training rows,Drop it inside the pipeline; report it,FR-MOD-02
 W-EVL-001,warning,evaluate,Rows with y_true == 0 excluded from mape,Report excluded count,FR-EVL-01
-W-EVL-002,warning,evaluate,compute_shap is true but the champion is not tree-based,Skip SHAP,FR-EVL-03
+W-EVL-002,warning,evaluate,compute_shap is true but the champion is not tree-based or has no SHAP explainer,Skip SHAP,FR-EVL-03
 W-EVL-003,warning,evaluate,Champion Test primary metric worse than its selection score by more than degradation_warning_pct,Continue; flag possible overfitting or shift,FR-EVL-01
 W-EVL-004,warning,evaluate,Fewer than 30 Test rows,Omit bootstrap confidence intervals,FR-EVL-01
 W-EVL-005,warning,evaluate,adjusted_r2 undefined because n <= p + 1,Report NaN,FR-EVL-01

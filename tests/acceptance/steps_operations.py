@@ -8,6 +8,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+import pandas as pd
 import pytest
 from harness import (
     Project,
@@ -144,9 +146,26 @@ def _seeded_estimators(project: Project, seed: str) -> None:
                 assert value == int(seed), (key, value)
 
 
+@step(cat("the cv metrics of both runs are equal to 6 decimal places"))
+def _same_cv_metrics(project: Project) -> None:
+    runs = [run_id for _, run_id in project.seeded_runs]
+    assert len(set(runs)) == 2, runs
+    keys = ["model_name", "split", "fold", "metric"]
+    frames = [pd.read_parquet(project.root / project.cfg["paths"]["temp_parquet_dir"] / f"{run_id}-cv-metrics.parquet")
+              .sort_values(keys, na_position="first").reset_index(drop=True) for run_id in runs]
+    assert frames[0][keys + ["fit_status", "params_json"]].equals(frames[1][keys + ["fit_status", "params_json"]])
+    assert (frames[0]["fit_status"] == "ok").all(), frames[0][frames[0]["fit_status"] != "ok"]
+    np.testing.assert_array_almost_equal(frames[0]["value"].to_numpy(float), frames[1]["value"].to_numpy(float), 6)
+
+
+@step(cat("no {name:string} directory exists in the working directory"))
+def _no_directory(project: Project, name: str) -> None:
+    assert not (project.cwd / s(name)).exists() and not (project.root / s(name)).exists()
+
+
 @step(cat("the configuration uses a key that the current contract marks as deprecated"))
 def _deprecated_key(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Register a test-only alias (contract 2.5 deprecates no key) and write the configuration with it."""
+    """Register a test-only alias (contract 2.6 deprecates no key) and write the configuration with it."""
     old, new = "ingestion.format", "ingestion.file_format"
     monkeypatch.setitem(config_loader.DEPRECATED_KEYS, old, (new, "3.0"))
     project.cfg["ingestion"]["format"] = project.cfg["ingestion"].pop("file_format")

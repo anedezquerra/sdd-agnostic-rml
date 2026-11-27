@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sdd-ml-regression"
-version = "2.5.0"
+version = "2.6.0"
 description = "Spec-driven, dataset-agnostic regression pipeline (engine package: ml_cycle)"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -19,6 +19,8 @@ dependencies = [
     "optuna>=3.6",
     "lightgbm>=4.3",
     "xgboost>=2.0",
+    "catboost>=1.2",
+    "ngboost>=0.6.1",
     "matplotlib>=3.8",
     "seaborn>=0.13",
     "pydantic>=2.6",          # generated config models (ADR-003)

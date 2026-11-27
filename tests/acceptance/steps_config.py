@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import os
 import re
+from typing import Any
 
 import pytest
 from harness import (
@@ -97,6 +98,30 @@ def _candidate_with_weights(project: Project, name: str, estimator: str, kind: s
     project.cfg["modeling"]["candidates"].append({"name": s(name), "type": "single", "estimator": s(estimator), "params": {}})
     project.cfg["variables"].append({"name": "row_weight", "type": s(kind), "dependency": "metadata", "acquisition_time": "long_before_target"})
     project.ensure_column("row_weight")
+
+
+# Small static params (fast acceptance runs) and a search space for each estimator the scenario adds.
+_ADDED_CANDIDATES: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
+    "CatBoostRegressor": ({"iterations": 200, "depth": 6, "learning_rate": 0.1}, {
+        "depth": {"type": "int", "low": 4, "high": 8},
+        "learning_rate": {"type": "float", "low": 0.01, "high": 0.3, "log": True},
+        "l2_leaf_reg": {"type": "float", "low": 1.0, "high": 10.0, "log": True}}),
+    "NGBRegressor": ({"n_estimators": 200, "learning_rate": 0.05}, {
+        "n_estimators": {"type": "int", "low": 100, "high": 500, "step": 50},
+        "learning_rate": {"type": "float", "low": 0.005, "high": 0.1, "log": True},
+        "minibatch_frac": {"type": "float", "low": 0.5, "high": 1.0}}),
+}
+
+
+@step(cat("a candidate {name:string} with estimator {estimator:string} and a search space, added to the base estimators of {ensemble:string}"))
+def _added_candidate(project: Project, name: str, estimator: str, ensemble: str) -> None:
+    params, space = _ADDED_CANDIDATES[s(estimator)]
+    candidates = project.cfg["modeling"]["candidates"]
+    position = next(i for i, c in enumerate(candidates) if c["name"] == s(ensemble))
+    candidates.insert(position, {"name": s(name), "enabled": True, "type": "single", "estimator": s(estimator),
+                                 "params": dict(params)})
+    candidates[position + 1]["base_estimators"].append(s(name))
+    project.cfg["hyperparameter_tuning"].setdefault("search_spaces", {})[s(name)] = space
 
 
 @step(cat("a derived feature {name:string} with operation {op:string} on inputs {inputs:list} and params {params:mapping}"))

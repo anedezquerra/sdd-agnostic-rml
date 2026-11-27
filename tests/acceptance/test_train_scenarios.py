@@ -44,6 +44,7 @@ TRAIN_SCENARIOS: dict[str, list[str]] = {
         "Constant training features are dropped and reported",
         "Non-finite predictions disqualify a candidate",
         "Ensembles reuse the tuned parameters of their base candidates",
+        "CatBoost and NGBoost train as candidates and inside a stacking ensemble, reproducibly",
         "Selection fails when the primary metric is undefined on a fold",
         "Without an overrides path the base configuration is used",
     ],

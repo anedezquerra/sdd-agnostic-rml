@@ -22,7 +22,8 @@ RUN_ID_FORMAT = "%Y-%m-%d-%H%M%S"
 RUN_ID_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}-\d{6}")
 MANIFEST_SCHEMA_VERSION = "1.1"
 MAX_COLLISION_STEPS = 60
-TRACKED_PACKAGES = ("scikit-learn", "numpy", "pandas", "pyarrow", "scipy", "joblib", "lightgbm", "xgboost", "optuna")
+TRACKED_PACKAGES = ("scikit-learn", "numpy", "pandas", "pyarrow", "scipy", "joblib", "lightgbm", "xgboost",
+                    "catboost", "ngboost", "optuna")
 
 
 def utc_now() -> datetime:

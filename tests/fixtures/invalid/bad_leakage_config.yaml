@@ -4,7 +4,7 @@
 # The custom-metric plugin is omitted so no unrelated E-PLG-* error can occur.
 
 project:
-  config_version: "2.5" # Configuration contract version (E-CFG-015 if unsupported)
+  config_version: "2.6" # Configuration contract version (E-CFG-015 if unsupported)
   name: "agnostic_regression_cycle"
   description: "End-to-end regression pipeline specification"
   random_state: 42
