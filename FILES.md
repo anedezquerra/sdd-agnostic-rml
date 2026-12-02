@@ -101,6 +101,22 @@ tools/validators/validate_specs.py + tests/contract/  ──► check that all o
 * **Note:** Ignores the pipeline's output folders at the repository root (`/artifacts/`, `/logs/`, `/data/`), anchored so `specs/data/` stays tracked. Still contains template entries for Node, Go, Rust and .NET that this Python project does not need.
 * **Authority:** Governance.
 
+### [CLAUDE.md](CLAUDE.md)
+* **Purpose:** Instructions Claude Code reads in every session here: the specs-first rule, files never edited by hand, contract versioning, error codes, the ADR-004 layout, the commands (with their direct Python form where `make` is missing), the test layout, and the branch and pull-request rules.
+* **Authority:** Governance (summarises CONTRIBUTING.md and the ADRs; they win on conflict).
+
+### [.claude/settings.json](.claude/settings.json)
+* **Purpose:** Claude Code project settings: commits and pull requests carry no AI attribution lines.
+* **Authority:** Governance.
+
+### [.claude/skills/spec-change/SKILL.md](.claude/skills/spec-change/SKILL.md)
+* **Purpose:** Claude Code skill for a behaviour change: find the affected specs, edit them, bump the contract per ADR-008, `spec-lint` and `spec-diff`, `codegen`, failing test, implementation in the right layer, verification, CHANGELOG and FILES.md, and the pull-request hand-over.
+* **Authority:** Governance.
+
+### [.claude/skills/add-error-code/SKILL.md](.claude/skills/add-error-code/SKILL.md)
+* **Purpose:** Claude Code skill for a new `E-`/`W-`/`I-` code: choosing the code, the `error-policy.csv` row, the specification text, the contract decision, the asserting scenario, the invalid fixture and oracle entry for configuration-only codes, and raising or recording it in the engine.
+* **Authority:** Governance.
+
 ---
 
 ## 2. `.github/` — repository governance and CI
