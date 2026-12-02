@@ -1,0 +1,123 @@
+
+% =====================================================================
+\appendix
+\renewcommand{\thechapter}{\Alph{chapter}}
+
+\chapter{Reference configuration}
+\label{app:yaml}
+The complete reference configuration for contract 2.6 (@@N_REFLINES@@ lines; the five-line file header comment is omitted). It exercises every section, a variable of each main type, all three acquisition times, five derived features including a plugin, a stacking ensemble, tuning search spaces and a custom metric.
+
+@@YAML_FULL@@
+
+% =====================================================================
+\chapter{Error, warning and information codes}
+\label{app:codes}
+The complete catalogue (@@N_CODES@@ codes: @@N_E@@ errors, @@N_W@@ warnings, @@N_I@@ information notices), in the order of the error-policy table. \emph{Detected in} names the stage or component that raises the code.
+
+{\scriptsize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+\rowcolors{2}{white}{pale!28}
+\begin{xltabular}{\linewidth}{@{}>{\raggedright\arraybackslash}p{17mm}>{\raggedright\arraybackslash}p{11mm}>{\raggedright\arraybackslash}p{13mm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{50mm}@{}}
+\tablehead \h{\small Code} & \h{\small Severity} & \h{\small Detected in} & \h{\small Condition} & \h{\small Behaviour} \\
+\endfirsthead
+\tablehead \h{\small Code} & \h{\small Severity} & \h{\small Detected in} & \h{\small Condition} & \h{\small Behaviour} \\
+\endhead
+@@T_ERRORS@@
+\end{xltabular}
+}
+
+% =====================================================================
+\chapter{Command reference}
+\label{app:commands}
+
+@@C_INSTALL@@
+
+\begin{table}[H]
+\caption{Command-line options}\label{tab:options}
+\begin{tabularx}{\linewidth}{@{}>{\leavevmode\ttfamily\color{darkblue}}p{34mm}X@{}}
+\tablehead \h{Option} & \h{Meaning} \\
+--config PATH & Required. The project's \code{pipeline\_config.yaml}; its directory is the project root. \\
+--stage STAGE & \code{validate}, \code{eda}, \code{train}, \code{evaluate}, \code{predict} or \code{all}; overrides \code{project.execution\_mode} (\ec{W-CLI-001} when they differ). \\
+--run-id RUN\_ID & Continue an existing run (\code{eda}, \code{train}, \code{evaluate} only; required for \code{evaluate}). \\
+--model PATH & Bundle to score with (\code{predict}); else \code{prediction.model\_bundle}. \\
+--input PATH & Data to score (\code{predict}); else \code{prediction.input\_data}. \\
+--help & Show help; exit code 0. \\
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\caption{Exit codes}\label{tab:exit}
+\begin{tabularx}{\linewidth}{@{}>{\leavevmode\hd\color{ternred}\Large}p{14mm}X@{}}
+\tablehead \h{Code} & \h{Meaning} \\
+0 & Success; warnings allowed. \\
+1 & Any \ec{E-*} error raised by a stage, including internal errors (\ec{E-INT-001}). \\
+2 & Usage error (\ec{E-CLI-001}): unknown stage, missing \code{--config}, or a flag combination not allowed. \\
+130 & Interrupted by SIGINT or SIGTERM (\ec{E-RUN-005}). \\
+\end{tabularx}
+\end{table}
+
+@@C_ALL@@
+@@C_INTAKE@@
+
+% =====================================================================
+\chapter{Module map}
+\label{app:modules}
+Every non-empty module of \code{src/ml\_cycle} outside the generated sub-package, with its line count.
+
+\begin{center}
+\small
+\rowcolors{2}{white}{pale!28}
+\begin{xltabular}{0.75\linewidth}{@{}X>{\raggedleft\arraybackslash}p{22mm}@{}}
+\tablehead \h{Module} & \h{Lines} \\
+\endfirsthead
+\tablehead \h{Module} & \h{Lines} \\
+\endhead
+@@MODULE_ROWS@@
+\end{xltabular}
+\end{center}
+
+% =====================================================================
+\chapter{Glossary}
+\label{app:glossary}
+\begin{center}
+\small
+\rowcolors{2}{white}{pale!28}
+\begin{xltabular}{\linewidth}{@{}>{\leavevmode\hd\color{ternred}\raggedright\arraybackslash}p{38mm}X@{}}
+\tablehead \h{Term} & \h{Definition} \\
+\endfirsthead
+\tablehead \h{Term} & \h{Definition} \\
+\endhead
+Acquisition time & When a variable's value becomes known relative to the target event: \code{long\_before\_target}, \code{near\_target} or \code{after\_target}. Drives the leakage firewall. \\
+Artifact & Any file a run writes (snapshot, partition, report, figure, bundle, manifest); always prefixed with the \code{run\_id}. \\
+Baseline & The simple model in \code{modeling.baseline}, trained first; a candidate must beat it by \code{min\_baseline\_lift\_pct} to become champion. \\
+Breaking change & A contract change that can make a previously valid configuration, manifest or bundle invalid or change its meaning; requires a major version bump. \\
+Bundle & A self-contained \code{.pkl} holding a refitted pipeline, its input schema and metadata, plus a \code{.sha256} sidecar. \\
+Candidate & A model in \code{modeling.candidates} competing to become champion. \\
+Champion & The model chosen by the promotion rule: the top candidate if its lift is sufficient, otherwise the baseline. \\
+Configuration contract version & \code{project.config\_version} (\code{major.minor}): the version of the configuration rules a file targets. \\
+Derived feature & A feature computed from other variables by a declared operation or a plugin, inside the model pipeline. \\
+Engine & The \code{ml\_cycle} package that executes configurations. \\
+Estimator registry & The allow-list of supported estimators with their roles and settings. \\
+Feature / $X$ & A variable (or a column derived from it) that the model receives as input; only \code{independent} variables allowed by the leakage rules become features. \\
+Feature plugin & A project-provided scikit-learn transformer class used by a derived feature with \code{operation: plugin}. \\
+HITL overrides & The reviewer's allow-listed changes applied at the start of \code{train}. \\
+Leakage & Any path by which information unavailable at prediction time, or from the Test set, influences training or model choice. \\
+Leakage Audit Warning & The report block listing every leakage-related notice of the run. \\
+Lift & Relative improvement of the top candidate over the baseline on the primary metric, in percent. \\
+Naive reference & The training mean (or median) used as a sanity floor; never persisted. \\
+Partition & One of Train, Validation (only when CV is disabled) and Test; created at the end of \code{validate}. \\
+Project root & The directory containing the configuration file; relative paths resolve against it. \\
+PSI & Population Stability Index; how far an inference feature distribution moved from the training profile. \\
+Run & One execution identity (\code{run\_id}) spanning one or more command-line invocations, with one manifest. \\
+Run manifest & The JSON record of a run's stages, artifacts, hashes, codes and decisions. \\
+Selection score & A model's score used for ranking: CV mean within Train+Val, or the Validation score when CV is disabled; never a Test score. \\
+Snapshot (validated) & The dataset after ingestion, coercion, range handling and cleaning, before partitioning. \\
+Target & The single \code{dependent} numerical variable. \\
+Test (isolated holdout) & The partition reserved for the final unbiased estimate; not read between \code{validate} and \code{evaluate}, and hidden from EDA by default. \\
+Train+Val & All non-Test rows; the pool for CV folds or the Train/Validation split, and for the final refit. \\
+Training profile & Per-feature distribution summary stored in the bundle for drift detection. \\
+\end{xltabular}
+\end{center}
+
+\end{document}

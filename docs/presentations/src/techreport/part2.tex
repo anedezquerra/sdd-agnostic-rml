@@ -1,0 +1,614 @@
+
+% =====================================================================
+\chapter{Phase 1 --- Validate}
+\label{ch:validate}
+
+\code{validate} is the gate of every training run. It proves that the configuration is consistent, that the data matches what the configuration declares, and it fixes the partitions --- before a single statistic is computed.
+
+\begin{figure}[H]
+@@FLOW_VALIDATE@@
+\caption{Phase 1 process: from configuration to sealed partitions}\label{fig:validate}
+\end{figure}
+
+\section{Configuration checks}
+In order: YAML 1.2 parsing with duplicate keys rejected; schema validation with every violation reported at once; semantic rules from the error-policy table (references to declared variables and candidates, outlier weights summing to 1.0, threshold order, split/CV compatibility, estimator registry and parameters); the temporal leakage firewall; plugin modules (inside the project root, importable, functions and classes present, signatures bindable); and writable output directories.
+
+\section{Data ingestion and variable governance}
+@@Y_INGEST@@
+
+\begin{reqs}
+\req{FR-ING-01}{Sentinel normalization.} Every token in \code{missing\_sentinels} becomes a canonical missing value \emph{before} type casting or range checks. Numeric sentinels also match their text form (\code{-999} matches \code{"-999"} and \code{"-999.0"}). Headers are matched case-sensitively after trimming; duplicate column names are \ec{E-ING-008}; a file without data rows is \ec{E-ING-007}.
+\req{FR-ING-02}{Temporal leakage firewall.} See Section~\ref{sec:firewall}.
+\req{FR-ING-03}{Range enforcement.} Variables with \code{min\_value}/\code{max\_value} are audited after sentinel normalization and before imputation; out-of-range counts and percentages are logged and handled according to \code{out\_of\_range\_action} (Table~\ref{tab:oor}).
+\req{FR-ING-04}{Type coercion.} Values are coerced to the declared type; anything unparseable becomes missing and is counted (\ec{W-ING-003}). Numerical $\pm\infty$ become missing and are counted separately (\ec{W-ING-005}). Booleans accept \code{true/false}, \code{t/f}, \code{yes/no}, \code{y/n}, \code{1/0} case-insensitively. Datetimes use the variable's format, else the global one, else ISO 8601; naive values are read in \code{ingestion.timezone}. Values outside declared \code{categories} become missing (\ec{W-ING-006}).
+\req{FR-ING-05}{Primary-key integrity.} The primary key is the set of all \code{id} variables. Exact duplicates are removed first (\code{drop\_exact\_duplicates}); duplicate or null keys are then \ec{E-ING-005} under \code{strict\_pk: true}, or \ec{W-ING-002} keeping the first occurrence. Without \code{id} variables the check is skipped (\ec{I-ING-001}).
+\req{FR-ING-06}{Target integrity.} Rows with a missing target are dropped and counted (\ec{W-ING-004}); no rows left is \ec{E-ING-007}; a constant target is \ec{E-ING-009}; a target incompatible with its transform (\code{box-cox} with values $\le 0$, \code{log1p} with values $\le -1$) is \ec{E-ING-011}; fewer than 10 distinct target values raises \ec{W-ING-007}.
+\req{FR-ING-07}{Weights and split keys.} A \code{sample\_weight} variable must be non-missing, finite, $\ge 0$ with a positive sum (\ec{E-ING-010}). Group and temporal split columns must have no missing values (\ec{E-ING-013}).
+\req{FR-ING-08}{Categorical cardinality.} For one-hot variables, the Train+Val categories left after rare-category grouping must not exceed \code{max\_onehot\_categories} (\ec{E-ING-012}).
+\req{FR-ING-09}{Validated snapshot.} The cleaned dataset is written as \code{<run\_id>-validated-data.parquet} with dtypes derived from the declared types; ordinal variables become ordered categoricals in declared order.
+\end{reqs}
+
+\begin{table}[H]
+\caption{Out-of-range actions}\label{tab:oor}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright}p{24mm}>{\raggedright}X>{\raggedright}p{36mm}>{\raggedright\arraybackslash}X@{}}
+\tablehead \h{Action} & \h{Training: value} & \h{Training: row} & \h{Inference} \\
+@@T_OOR@@
+\end{tabularx}
+\end{table}
+All four actions are counted in the reports.
+
+\section{Temporal leakage firewall}
+\label{sec:firewall}
+Every variable declares \textbf{when its value becomes known} relative to the target event. The engine turns that declaration into hard rules, evaluated in \code{validate} before any data is read.
+
+@@Y_VARIABLES@@
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\small]
+  \fill[tgreen!14] (0,0) rectangle (62mm,10mm);
+  \fill[ternorange!22] (62mm,0) rectangle (104mm,10mm);
+  \fill[ternred!16] (104mm,0) rectangle (170mm,10mm);
+  \node[font=\hd\small,text=darkgreen] at (31mm,5mm) {long\_before\_target};
+  \node[font=\hd\small,text=midorange] at (83mm,5mm) {near\_target};
+  \node[font=\hd\small,text=ternred] at (137mm,5mm) {after\_target};
+  \draw[line width=1.6pt,ternred] (104mm,-2mm) -- (104mm,13mm);
+  \node[font=\hd\scriptsize,text=ternred,anchor=south] at (104mm,13mm) {target event};
+  \draw[arr] (0,-4mm) -- (170mm,-4mm) node[lbl,anchor=north east] {time};
+  \node[box=tgreen,text width=56mm,anchor=north,font=\scriptsize] at (31mm,-9mm) {\textbf{Safe for training.} No restriction.};
+  \node[box=ternorange,text width=38mm,anchor=north,font=\scriptsize] at (83mm,-9mm) {\textbf{Independent:} hard error \texttt{E-LEAK-001} unless \texttt{allow\_near\_target\_in\_training: true}; then included with \texttt{W-LEAK-001}.\\ \textbf{Metadata:} never in $X$.};
+  \node[box=ternred,text width=60mm,anchor=north,font=\scriptsize] at (137mm,-9mm) {\textbf{The target} (\texttt{dependent}) is allowed.\\ \textbf{Anything else} is stripped from $X$ automatically (\texttt{I-LEAK-001}) and kept for EDA only.};
+\end{tikzpicture}
+\caption{Acquisition time drives the leakage firewall}\label{fig:firewall}
+\end{figure}
+
+\begin{itemize}
+  \item Every \ec{I-LEAK-*}/\ec{W-LEAK-*} notice is listed in the \textbf{Leakage Audit Warning} block of every report and of the inference audit.
+  \item Derived features inherit the latest acquisition time of their inputs; deriving from the target or an \code{after\_target} variable is \ec{E-LEAK-002} (Chapter~\ref{ch:fe}).
+  \item \code{exclude\_from\_training: true} removes a variable or derived feature from $X$; after stripping and exclusions at least one feature must remain (\ec{E-CFG-014}).
+  \item Governance fields (\code{acquisition\_time}, \code{allow\_near\_target\_in\_training}, \code{dependency}, \code{type}) can never be changed through overrides (\ec{E-HITL-002}). Relaxing them needs a new run with an edited base configuration, which leaves an auditable configuration-hash change.
+\end{itemize}
+
+\section{Partitioning}
+\label{sec:partition}
+Partitions are created at the \textbf{end of \code{validate}} (ADR-007), immediately after the snapshot. The Test partition is written once and not read again until \code{evaluate}.
+
+@@Y_PARTITION@@
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\small]
+  % CV enabled
+  \node[anchor=west,font=\hd\small,text=steel] at (0,14mm) {Cross-validation enabled (reference configuration)};
+  \foreach \i in {0,...,4} {
+    \fill[ternred!\fpeval{30+\i*12}] (\i*27.2mm+0.3mm,0) rectangle (\i*27.2mm+27mm,9mm);
+    \node[text=white,font=\hd\small] at (\i*27.2mm+13.6mm,4.5mm) {fold \i};
+  }
+  \fill[steel] (136.6mm,0) rectangle (170mm,9mm);
+  \node[text=white,font=\hd\small] at (153.3mm,4.5mm) {Test 20\,\%};
+  \draw[decorate,decoration={brace,amplitude=4pt,mirror},terngray] (0,-1mm) -- (136mm,-1mm) node[midway,below=4pt,lbl] {Train+Val 80\,\% \textperiodcentered{} folds recorded in the \texttt{\_cv\_fold} column of the train partition};
+  \node[anchor=west,lbl] at (137mm,-4mm) {sealed until \texttt{evaluate}};
+  % CV disabled
+  \node[anchor=west,font=\hd\small,text=steel] at (0,-16mm) {Cross-validation disabled};
+  \fill[ternred!70] (0,-30mm) rectangle (108.5mm,-21mm);
+  \node[text=white,font=\hd\small] at (54mm,-25.5mm) {Train 64\,\%};
+  \fill[ternorange] (108.9mm,-30mm) rectangle (136.2mm,-21mm);
+  \node[text=white,font=\hd\small] at (122.5mm,-25.5mm) {Val 16\,\%};
+  \fill[steel] (136.6mm,-30mm) rectangle (170mm,-21mm);
+  \node[text=white,font=\hd\small] at (153.3mm,-25.5mm) {Test 20\,\%};
+  \node[lbl,anchor=north west] at (0,-31mm) {\texttt{validation\_size: 0.20} of Train+Val \textperiodcentered{} three Parquet files: train, val, test};
+\end{tikzpicture}
+\caption{Partition layouts for \texttt{test\_size: 0.20}}\label{fig:partition}
+\end{figure}
+
+\begin{reqs}
+\req{FR-MOD-01}{Isolated partitioning.} Train+Val and Test are split with \code{split\_strategy}:
+\begin{itemize}
+  \item \code{random} --- uniform shuffle seeded by \code{random\_state};
+  \item \code{stratified\_binned} --- stratified on quantile bins of the target; duplicate edges are merged and bins with fewer than $2\times\max(n\_splits, 2)$ rows are merged into their neighbour; with fewer than 2 bins left the split falls back to \code{random} (\ec{W-PRT-004});
+  \item \code{group} --- \code{test\_size} is a fraction of \emph{groups}; no group appears in two partitions;
+  \item \code{temporal} --- the latest \code{test\_size} fraction by \code{temporal\_column} becomes Test; rows sharing a timestamp are never split.
+\end{itemize}
+With CV disabled, a Validation set is carved out of Train+Val with the same strategy; with CV enabled, folds are assigned inside Train+Val and a non-zero \code{validation\_size} raises \ec{W-PRT-002}. An empty partition or fold is \ec{E-PRT-001}.
+\end{reqs}
+
+\begin{table}[H]
+\caption{Split strategy $\times$ cross-validation method compatibility}\label{tab:splitcv}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright}p{24mm}>{\raggedright}X>{\raggedright}X>{\raggedright}X>{\raggedright\arraybackslash}X@{}}
+@@T_SPLITCV@@
+\end{tabularx}
+\end{table}
+
+\begin{leakbox}[Why partitions are fixed before EDA]
+If EDA saw the full dataset, a reviewer would see the Test set's target distribution, outliers and associations before choosing imputation, exclusions or outlier treatment --- a \emph{human} leakage channel that makes the Test estimate optimistic even though no statistic reaches the code. Fixing the partitions in \code{validate} also lets data-dependent checks (one-hot cardinality, empty folds, bin fallback) fail before any analysis or review time is spent.
+\end{leakbox}
+
+\section{Outputs and command}
+\begin{itemize}
+  \item \code{<run\_id>-validated-data.parquet}, \code{<run\_id>-train.parquet}, \code{<run\_id>-val.parquet} (CV disabled only) and \code{<run\_id>-test.parquet} in \code{temp\_parquet\_dir}; data-quality counts and per-partition out-of-range counts are stored as Parquet file metadata, so later reports show them without re-reading the raw data or the Test partition.
+  \item The run manifest with the configuration, dataset and plugin hashes, and the daily JSON Lines log.
+\end{itemize}
+@@C_VALIDATE@@
+
+% =====================================================================
+\chapter{Phase 2 --- Exploratory data analysis}
+\label{ch:eda}
+
+EDA is descriptive. By default it analyses \textbf{Train+Val rows only}; \code{include\_test\_rows: true} analyses all rows and raises \ec{W-LEAK-002}. No statistic computed by \code{eda} is ever consumed by training: every learned quantity a model uses is re-fitted on training rows.
+
+\begin{figure}[H]
+@@FLOW_EDA@@
+\caption{Phase 2 process: analytic and visual EDA on Train+Val}\label{fig:eda}
+\end{figure}
+
+@@Y_EDA@@
+
+\section{Missingness triage}
+\begin{reqs}
+\req{FR-EDA-01}{Three deterministic recommendations.} The missing percentage of each variable (after sentinel normalization and range handling) is classified:
+\end{reqs}
+\begin{center}
+\begin{tikzpicture}[font=\small]
+  \fill[tgreen!70!black] (0,0) rectangle (28mm,8mm);
+  \fill[ternorange] (28mm,0) rectangle (98mm,8mm);
+  \fill[ternred] (98mm,0) rectangle (170mm,8mm);
+  \node[text=white,font=\hd\small] at (14mm,4mm) {keep\_variable};
+  \node[text=white,font=\hd\small] at (63mm,4mm) {analyze\_imputation};
+  \node[text=white,font=\hd\small] at (134mm,4mm) {drop\_variable};
+  \foreach \x/\t in {0/0\,\%,28/keep\_max\_pct = 5\,\%,98/impute\_max\_pct = 40\,\%,170/100\,\%} {
+    \draw[terngray] (\x mm,0) -- (\x mm,-2mm);
+    \node[lbl,anchor=north] at (\x mm,-2mm) {\t};
+  }
+\end{tikzpicture}
+\end{center}
+Recommendations are advisory; acting on them is a review decision (Chapter~\ref{ch:review}). \code{keep\_max\_pct} must not exceed \code{impute\_max\_pct} (\ec{E-CFG-006}).
+
+\section{Composite outlier score}
+\begin{reqs}
+\req{FR-EDA-02}{Weighted vote of three detectors.} For each numerical feature, each enabled method $m$ flags an observation with $I_m(x_i)\in\{0,1\}$:
+\end{reqs}
+\begin{itemize}
+  \item \code{modified\_z\_score}: $\left|0.6745\,(x_i-\tilde{x})/\mathrm{MAD}\right| > \text{threshold}$;
+  \item \code{mean\_std\_z\_score}: $|x_i-\mu| > \text{std\_multiplier}\cdot\sigma$;
+  \item \code{tail\_percentile}: $x_i < P_\text{lower}$ or $x_i > P_\text{upper}$.
+\end{itemize}
+\[
+S_i=\sum_{m\in M_\text{enabled}} w_m\, I_m(x_i),\qquad \sum_{m\in M_\text{enabled}} w_m = 1.0 \pm 10^{-6}\ \ (\text{else } \texttt{E-CFG-005}),\qquad \text{outlier} \iff S_i \ge \text{combined\_score\_cutoff}.
+\]
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\small]
+  \node[box=steel,text width=40mm] (m1) at (0,12mm) {\hd modified z-score\\ \rmfamily \scriptsize threshold 3.5 \textperiodcentered{} weight 0.40};
+  \node[box=steel,text width=40mm] (m2) at (0,0) {\hd mean--std z-score\\ \rmfamily \scriptsize 3.0\,$\sigma$ \textperiodcentered{} weight 0.25};
+  \node[box=steel,text width=40mm] (m3) at (0,-12mm) {\hd tail percentiles\\ \rmfamily \scriptsize P1.5 / P97 \textperiodcentered{} weight 0.35};
+  \node[circle,fill=ternred,text=white,font=\hd\Large,minimum size=12mm] (sum) at (52mm,0) {$\Sigma$};
+  \node[box=ternorange,text width=30mm] (cut) at (92mm,0) {\hd $S_i \ge 0.60$ ?\\ \rmfamily \scriptsize combined cutoff};
+  \node[box=ternred,text width=36mm,anchor=west] (act) at (118mm,0) {\hd training\_action\\ \rmfamily \scriptsize \texttt{flag\_only} \textbar{} \texttt{winsorize} \textbar{} \texttt{drop\_from\_train}};
+  \foreach \m/\w in {m1/0.40,m2/0.25,m3/0.35} \draw[arr] (\m.east) -- node[lbl,above,sloped] {$I_m\cdot\w$} (sum);
+  \draw[rarr] (sum) -- (cut);
+  \draw[rarr] (cut) -- (act);
+\end{tikzpicture}
+\caption{Composite outlier score with the reference weights}\label{fig:outliers}
+\end{figure}
+
+A feature with MAD $=0$ or $\sigma=0$ contributes $I_m=0$ for that method. The \code{training\_action} applies in \code{train}, always with thresholds \emph{learned on the training rows of each fold}:
+\begin{itemize}
+  \item \code{flag\_only} --- counts are reported; no data changes;
+  \item \code{winsorize} --- a pipeline step learns per-feature clip bounds and clips every partition with them; the same step is persisted in the bundle and applied at inference;
+  \item \code{drop\_from\_train} --- flagged rows are removed from the training rows only; validation, Test and inference rows are never dropped.
+\end{itemize}
+
+\section{Target diagnostics}
+\begin{reqs}
+\req{FR-EDA-03}{Continuous target diagnostics.} Skewness, excess kurtosis, zero-inflation percentage, a normality test (Shapiro--Wilk for $n\le 5000$, D'Agostino--Pearson above) and quantile-bin density over \code{quantile\_bins} bins. Report warnings when a threshold is exceeded. If skewness exceeds its threshold and no transform is configured, the report recommends one: \code{log1p}/\code{box-cox} for a strictly positive target, otherwise \code{yeo-johnson}.
+\end{reqs}
+
+\section{Association and collinearity}
+\begin{reqs}
+\req{FR-EDA-04}{Rankings and redundancy.} Feature--target rankings by Pearson, Spearman and mutual information (seeded); feature--feature correlation by \code{correlation\_method}; VIF over numerical features when \code{compute\_vif: true}. Pairs above \code{high\_corr\_threshold} and features above \code{vif\_threshold} are flagged. Constant features get null correlations instead of failing.
+\end{reqs}
+
+\section{Visual EDA}
+@@Y_VISUAL@@
+\begin{reqs}
+\req{FR-VIS-01}{Controlled combinations.} Only declared charts are drawn --- no combinatorial explosion on wide datasets. Every referenced variable must be declared (\ec{E-CFG-007}).
+\req{FR-VIS-02}{Type safety and large data.} An incompatible chart is skipped with \ec{W-VIS-001}; fewer than 3 non-null points skips it with \ec{W-VIS-002}; neither stops the stage. Above \code{max\_plot\_rows} the chart's large-data fallback applies (\ec{I-VIS-001}) on a deterministic subsample. Category axes and facets show at most the 12 most frequent categories, the rest grouped as \code{other}.
+\req{FR-VIS-03}{Uniform layout.} Every chart uses the configured format, dpi, size, style and palette and is saved as \code{<run\_id>-<chart\_slug>.<format>}; slugs are sanitized to \code{[a-z0-9\_-]}, truncated to 100 characters and de-duplicated. Figures carry no timestamps.
+\end{reqs}
+
+\begin{table}[H]
+\caption{Chart types and variable-type compatibility}\label{tab:plots}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright}p{30mm}>{\raggedright}p{19mm}>{\raggedright}p{11mm}>{\raggedright}p{36mm}>{\raggedright\arraybackslash}X@{}}
+\tablehead \h{Chart type} & \h{Section} & \h{Role} & \h{Allowed types} & \h{Large-data fallback} \\
+@@T_PLOTS@@
+\end{tabularx}
+\end{table}
+
+\section{Outputs and command}
+\code{eda} writes \code{<run\_id>-eda-summary.parquet} (one row per declared variable, then per derived output: type, leakage flag, missingness and recommendation, out-of-range counts, distribution statistics, outlier counts, correlations, mutual information, VIF, high-correlation partners), one figure per declared chart and \code{<run\_id>-eda-report.md} with eight fixed sections: Summary, Data Quality, Missingness Triage, Outliers, Target Diagnostics, Feature--Target Association, Collinearity and Charts --- followed by the Leakage Audit Warning and Run Notices.
+@@C_EDA@@
+
+% =====================================================================
+\chapter{Phase 3 --- Human review}
+\label{ch:review}
+
+Between \code{eda} and \code{train} an analyst can act on the EDA findings. The decisions go into a \textbf{separate, allow-listed overrides file} rather than into \code{pipeline\_config.yaml}. Editing the base configuration would change its hash (breaking run continuation) and could silently relax leakage governance, for example by reclassifying an \code{after\_target} variable.
+
+\begin{figure}[H]
+@@FLOW_REVIEW@@
+\caption{Phase 3 process: review decisions become an audited overrides file}\label{fig:review}
+\end{figure}
+
+@@Y_HITLPATH@@
+
+\begin{reqs}
+\req{FR-HITL-01}{Overrides file.} \code{paths.hitl\_overrides} points to a YAML file validated against its own schema. The path is part of the base configuration, so it is fixed when the run is created; the file itself is read \textbf{at the start of \code{train}}, so it can be written after \code{eda} of the same run.
+\req{FR-HITL-02}{Allow-list.} Only the keys of Table~\ref{tab:allow} may be overridden. Anything else --- in particular \code{acquisition\_time}, \code{allow\_near\_target\_in\_training}, \code{dependency}, \code{type}, \code{partitioning.*} and \code{project.random\_state} --- is \ec{E-HITL-002}.
+\req{FR-HITL-03}{Merge and audit.} Variables, derived features and candidates are matched by name (\ec{E-HITL-003} for unknown names); other keys are deep-merged. The merged configuration is re-validated with the full rule set, including the requirement that at least one feature remains (\ec{E-CFG-014}). Every applied override is recorded as \emph{key / before / after} in the manifest and in the training report's \textbf{HITL Overrides} table, and the merged configuration is what the model bundle freezes. A missing, unparseable or empty file is \ec{E-HITL-001}.
+\end{reqs}
+
+\begin{table}[H]
+\caption{Overridable keys (the allow-list)}\label{tab:allow}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright}p{46mm}>{\leavevmode\ttfamily\color{darkblue}\raggedright}p{40mm}X@{}}
+\tablehead \h{Scope} & \h{Key} & \h{Allowed values} \\
+per variable or derived feature & exclude\_from\_training & \code{true} --- removes it from $X$ (e.g.\ after a \code{drop\_variable} recommendation) \\
+ & imputation & \code{mean}, \code{median}, \code{most\_frequent}, \code{constant}, \code{knn}, \code{iterative}, \code{drop} \\
+ & fill\_value & string, number or boolean \\
+ & scaler & \code{standard}, \code{robust}, \code{minmax}, \code{power}, \code{none} \\
+ & encoding & \code{onehot}, \code{target}, \code{frequency} \\
+ & rare\_category\_min\_freq & number in $[0, 1)$ \\
+ & target\_transform & \code{none}, \code{log1p}, \code{box-cox}, \code{yeo-johnson} \\
+outlier treatment & analytic\_eda.outlier\_detection. training\_action & \code{flag\_only}, \code{winsorize}, \code{drop\_from\_train} \\
+per candidate & enabled & \code{true} / \code{false} \\
+tuning & hyperparameter\_tuning.enabled & \code{true} / \code{false} \\
+\end{tabularx}
+\end{table}
+
+@@YAML_HITL@@
+
+\begin{keybox}[What the review protects]
+Reviewer decisions are explicit, diffable and auditable; leakage governance stays a property of the hashed, immutable base configuration; and any change outside the allow-list requires a new run --- intentionally.
+\end{keybox}
+@@C_REVIEW@@
+
+% =====================================================================
+\chapter{Feature engineering}
+\label{ch:fe}
+
+Every real project needs some project-specific features --- ratios, interactions, group statistics, domain formulas. Without an extension point the only option would be to fork the engine, which breaks the separation of schema and execution and lets each fork weaken the leakage and reproducibility guarantees. Feature engineering is also one of the easiest places to introduce leakage. ADR-009 therefore offers two declarative levels, both computed \emph{inside} the model pipeline.
+
+\begin{figure}[H]
+@@FLOW_FE@@
+\caption{Lifecycle of a derived feature}\label{fig:fe}
+\end{figure}
+
+@@Y_FE@@
+
+\section{Rules}
+\begin{reqs}
+\req{FR-FE-01}{Declaration.} Each derived feature has a unique \code{name}, an \code{operation}, ordered \code{inputs}, optional \code{params} and the preprocessing options of its output type. Inputs are declared variables or derived features defined \emph{earlier} in the list (later or cyclic: \ec{E-CFG-020}; unknown: \ec{E-CFG-007}); operation violations are \ec{E-CFG-019}.
+\req{FR-FE-02}{Computed inside the pipeline.} Derived features are computed by the first step of every model pipeline. Stateful operations (\code{bin}, \code{group\_mean}, \code{group\_count}, plugins) are fitted on the training rows of each fold and on Train+Val for the final refit --- never on validation or Test rows. Invalid values (division by zero, logarithm of a value $\le -1$, square root of a negative, non-finite plugin output) become missing, are counted (\ec{W-FE-001}) and imputed.
+\req{FR-FE-03}{Leakage inheritance.} A derived feature's acquisition time is the latest of its inputs (\code{long\_before\_target} < \code{near\_target} < \code{after\_target}). The target or an \code{after\_target} input is \ec{E-LEAK-002}. A \code{near\_target} result needs its \emph{own} opt-in; an opt-in on an input does not carry over.
+\req{FR-FE-04}{Plugin transformers.} \code{operation: plugin} uses a class from \code{plugins\_module}. In \code{validate}: path inside the project root (\ec{E-SEC-001}), importable (\ec{E-PLG-005}), class present (\ec{E-PLG-006}), scikit-learn interface and \code{params} binding (\ec{E-PLG-007}). In \code{train}: output contract (\ec{E-FE-001}), deterministic \code{transform} (\ec{E-FE-002}), serializability (\ec{E-FE-003}). A plugin receives the target in \code{fit} only with \code{uses\_target: true}, never in \code{transform}. Each output becomes the feature \code{<name>\_\_<output>}.
+\req{FR-FE-05}{Visibility.} Derived features appear in EDA, may be charted, appear in the training report, can be excluded or re-configured through overrides, have a training profile for drift checks and are listed in permutation importance.
+\req{FR-FE-06}{Self-contained bundles.} Bundles embed the plugin module's source and SHA-256 and register it from that copy before unpickling, so prediction never depends on the project's plugin file. Raw inputs are the only inference inputs; derived features are always recomputed.
+\end{reqs}
+
+\section{Operation catalogue}
+\begin{table}[H]
+\caption{Derived-feature operations}\label{tab:ops}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright}p{15mm}>{\raggedright}p{8mm}>{\raggedright}p{20mm}>{\raggedright}p{13mm}>{\centering}p{7mm}>{\raggedright}p{22mm}>{\raggedright}X>{\raggedright\arraybackslash}p{24mm}@{}}
+\tablehead \h{\small Operation} & \h{\small Arity} & \h{\small Inputs} & \h{\small Output} & \h{\small State} & \h{\small Params} & \h{\small Definition} & \h{\small Invalid values} \\
+@@T_OPERATIONS@@
+\end{tabularx}
+\end{table}
+
+\section{Plugin contract}
+A plugin is a scikit-learn transformer: the constructor stores only its \code{params}; \code{fit(X, y=None)} receives exactly the declared input columns of the training rows and keeps learned state in attributes ending in \code{\_}; \code{transform(X)} returns the same number of rows in the same order, one column per declared output; it must be deterministic, serializable with joblib and pure (no file, network or global-state access). Plugin modules may import only the standard library, numpy, pandas, scipy and scikit-learn, checked by static import analysis.
+
+@@CODE_PLUGIN@@
+
+% =====================================================================
+\chapter{Phase 4 --- Train}
+\label{ch:train}
+
+\code{train} turns the partitions into a champion model. It is the most rule-dense phase: every learned quantity is fitted on training rows only, every model is scored on identical folds, and a candidate replaces the baseline only if it beats it by a configured margin.
+
+\begin{figure}[H]
+@@FLOW_TRAIN@@
+\vspace{3mm}
+\caption{Phase 4 process: from partitions to persisted bundles}\label{fig:train}
+\end{figure}
+
+\section{Pipeline anatomy}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\small]
+  \node[box=terngray,text width=18mm,minimum height=58mm] (raw) at (0,0) {\hd raw input\\ \rmfamily columns};
+  \node[sbox=steel,text width=22mm,minimum height=58mm] (df) at (28mm,0) {DerivedFeatures\\[2pt]\scriptsize\hdr 14 operations\\ \rmfamily + plugins\\ \rmfamily (fitted per fold)};
+  \node[rectangle,draw=ternred,line width=0.9pt,rounded corners=1.5mm,minimum width=74mm,minimum height=58mm] (ct) at (81mm,0) {};
+  \node[anchor=north,font=\hd\small,text=ternred] at (ct.north) {FeatureBuilder (ColumnTransformer)};
+  \foreach \y/\n/\s in {16/numerical/{imputer \textrightarrow{} winsorizer \textrightarrow{} scaler},7/categorical/{imputer \textrightarrow{} rare grouping \textrightarrow{} encoder},-2/ordinal/{imputer \textrightarrow{} codes in declared order \textrightarrow{} scaler},-11/boolean/{imputer \textrightarrow{} 0/1},-20/datetime/{year, month, day of week, hour sin/cos}} {
+    \node[rectangle,fill=ternred!8,minimum width=70mm,minimum height=7mm,anchor=center] at (81mm,\y mm) {};
+    \node[anchor=west,font=\hd\scriptsize,text=ternred] at (47mm,\y mm) {\n};
+    \node[anchor=west,font=\scriptsize] at (64mm,\y mm) {\s};
+  }
+  \node[font=\scriptsize\color{terngray}] at (81mm,-26.5mm) {+ \texttt{<feature>\_\_missing} indicators \textperiodcentered{} constant features dropped};
+  \node[sbox=ternred,text width=26mm,minimum height=58mm] (est) at (138mm,0) {TransformedTarget-\\Regressor\\[4pt]\scriptsize\hdr wraps the estimator\\ \rmfamily when a target\\ \rmfamily transform is set};
+  \node[box=terngray,text width=12mm,minimum height=58mm] (y) at (164mm,0) {\hd $\hat{y}$\\ \rmfamily \scriptsize original scale};
+  \draw[rarr] (raw) -- (df); \draw[rarr] (df) -- (ct); \draw[rarr] (ct) -- (est); \draw[rarr] (est) -- (y);
+\end{tikzpicture}
+\caption{Anatomy of one model pipeline (fitted on training rows only)}\label{fig:anatomy}
+\end{figure}
+
+\begin{reqs}
+\req{FR-MOD-02}{Leakage-safe pipeline.} Each model is a scikit-learn \code{Pipeline}: derived features, then a \code{ColumnTransformer} whose imputers, encoders (\code{OneHotEncoder(handle\_unknown="ignore")}, \code{OrdinalEncoder} in declared order with unknowns mapped to missing, \code{TargetEncoder} with internal cross-fitting, frequency encoding with unseen categories mapped to 0), rare-category grouping, datetime extractors, winsorizers and scalers are fitted strictly on training folds. Generated names follow \code{<variable>\_\_<suffix>}.
+\end{reqs}
+\begin{itemize}
+  \item With \code{add\_missing\_indicators: true} a binary \code{<variable>\_\_missing} indicator is added for every feature with a missing value in the training rows.
+  \item Features with at most one distinct non-missing training value are dropped inside the pipeline and reported (\ec{W-TRN-005}); variables with \code{imputation: drop} are excluded from $X$.
+  \item With a \code{target\_transform}, the estimator is wrapped in \code{TransformedTargetRegressor}; every reported prediction and metric is on the original target scale.
+  \item Sample weights are passed to \code{fit} and to weighted metrics; \code{id}, \code{group}, \code{string} and \code{metadata} variables never enter $X$.
+  \item Preprocessing is fitted once per fold and shared by all models.
+\end{itemize}
+
+\section{Estimator registry}
+Estimators are resolved only through a static registry --- there is no dynamic import from configuration strings. The registry lists, for each of the @@N_EST@@ supported estimators, its library and minimum version, allowed roles, whether it is tree-based, handles missing values natively and supports sample weights, its seed parameter and the settings that make it deterministic. The seed is always injected from \code{project.random\_state}.
+
+\begin{table}[H]
+\caption{Estimator registry}\label{tab:registry}
+\scriptsize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright}p{38mm}>{\raggedright}p{15mm}>{\raggedright}p{7mm}>{\raggedright}p{24mm}>{\centering}p{6mm}>{\centering}p{8mm}>{\centering}p{7mm}>{\raggedright}p{16mm}>{\raggedright\arraybackslash}X@{}}
+\tablehead \h{\small Estimator} & \h{\small Library} & \h{\small Min} & \h{\small Roles} & \h{\small Tree} & \h{\small NaN} & \h{\small Wt.} & \h{\small Seed} & \h{\small Deterministic settings} \\
+@@T_ESTIMATORS@@
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+@@LIB_CHART@@
+\caption{Registered estimators per library}\label{fig:libs}
+\end{figure}
+
+\subsection*{Registry notes}
+\begin{itemize}\small
+@@T_EST_NOTES@@
+\end{itemize}
+
+\section{Benchmarking}
+@@Y_MODELING@@
+\begin{reqs}
+\req{FR-MOD-03}{Baseline and candidates.} The baseline is always trained first. All enabled \code{single}, \code{voting} and \code{stacking} candidates are trained on identical CV folds or the same validation split. A candidate that fails to fit on any fold, or predicts a non-finite value, is excluded and reported (\ec{W-TRN-001}); the same failure for the baseline is \ec{E-TRN-001}. Ensembles reference other candidates by name, use their tuned parameters and fit base estimators with inner cross-validation on training data only. A disabled candidate is not ranked on its own but may still serve as a base estimator.
+\req{FR-MOD-07}{Naive reference.} The training mean (median for \code{mae}, \code{median\_ae}, \code{mape}) is scored on the same folds as every model. A champion that does not beat it raises \ec{W-TRN-003} --- the features may carry no signal, or preprocessing is broken. The naive predictor is never persisted or promoted.
+\end{reqs}
+Time-series cross-validation uses expanding windows. Undefined selection metrics stop the stage (\ec{E-TRN-002}); a failing custom selection metric is \ec{E-PLG-004}.
+
+\section{Hyperparameter tuning}
+@@Y_TUNING@@
+\begin{reqs}
+\req{FR-MOD-04}{Optuna integration.} With tuning enabled, one Optuna study runs for every candidate listed in \code{search\_spaces}, optimizing the primary metric across the same folds with the configured sampler (seeded), pruner (fold scores reported as intermediate values), \code{n\_trials} and \code{timeout\_seconds}; stopping on timeout is \ec{I-TRN-001}. Tuned parameters override static \code{params} and carry into ensembles.
+\end{reqs}
+\begin{notebox}[Known bias, by design]
+Tuned candidates are tuned and ranked on the same folds, so their selection scores are optimistically biased compared with the untuned baseline; the bias grows with \code{n\_trials} and shrinks with dataset size. It is accepted for simplicity and mitigated by \code{min\_baseline\_lift\_pct}; the unbiased estimate is the Test score of \code{evaluate}.
+\end{notebox}
+
+\section{Champion promotion rule}
+\begin{reqs}
+\req{FR-MOD-05}{Promotion.} Selection scores are the CV mean within Train+Val, or the validation score when CV is disabled --- \textbf{Test scores are never used for selection}. Candidates are ranked by the primary metric in its direction; scores equal after rounding to 6 decimals are broken by the tie-breaker metric, then by order in \code{modeling.candidates}. Only the top-ranked candidate is compared with the baseline:
+\end{reqs}
+\[
+\text{lift\_pct}=\begin{cases}
+100\cdot\dfrac{M_\text{base}-M_\text{cand}}{|M_\text{base}|} & \text{lower is better}\\[2.2ex]
+100\cdot\dfrac{M_\text{cand}-M_\text{base}}{|M_\text{base}|} & \text{higher is better}
+\end{cases}
+\qquad\text{promote} \iff \text{lift\_pct}\ \ge\ \text{min\_baseline\_lift\_pct}
+\]
+If $|M_\text{base}|<10^{-12}$ the lift is undefined and the candidate is promoted only if strictly better. Otherwise, or when no candidate fitted, the baseline is champion. With CV enabled, a promotion whose improvement is smaller than the standard deviation of the candidate's fold scores raises \ec{W-TRN-004} (decision unchanged).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\small,
+  dec/.style={diamond,aspect=2.4,fill=ternorange!18,draw=ternorange,line width=0.8pt,align=center,font=\scriptsize,inner sep=1pt}]
+  \node[box=steel,text width=34mm] (rank) at (0,0) {\hd rank candidates\\ \rmfamily \scriptsize primary metric, tie-breaker, order};
+  \node[dec] (any) at (50mm,0) {any candidate\\ fitted?};
+  \node[dec] (lift) at (100mm,0) {lift\_pct $\ge$\\ threshold?};
+  \node[sbox=ternred,text width=26mm] (cand) at (148mm,0) {top candidate\\ is champion};
+  \node[sbox=terngray,text width=26mm] (base) at (75mm,-24mm) {baseline\\ is champion};
+  \draw[arr] (rank) -- (any);
+  \draw[arr] (any) -- node[lbl,above] {yes} (lift);
+  \draw[rarr] (lift) -- node[lbl,above] {yes} (cand);
+  \draw[arr] (any) |- node[lbl,pos=0.25,left] {no} (base);
+  \draw[arr] (lift) |- node[lbl,pos=0.25,right] {no} (base);
+  \node[lbl,anchor=north] at (cand.south) {\texttt{W-TRN-004} if within CV noise};
+  \node[lbl,anchor=west,align=left] at (100mm,-24mm) {either way: \texttt{W-TRN-003} if the champion\\ does not beat the naive reference};
+\end{tikzpicture}
+\caption{Champion promotion decision}\label{fig:promotion}
+\end{figure}
+
+\begin{table}[H]
+\caption{Worked promotion examples (\texttt{min\_baseline\_lift\_pct: 2.0})}\label{tab:lift}
+\begin{tabularx}{\linewidth}{@{}>{\leavevmode\ttfamily}p{18mm}>{\raggedleft}p{20mm}>{\raggedleft}p{20mm}>{\raggedleft}p{22mm}X@{}}
+\tablehead \h{Metric} & \h{$M_\text{base}$} & \h{$M_\text{cand}$} & \h{lift\_pct} & \h{Champion} \\
+rmse & 10.00 & 9.70 & 3.00 & candidate \\
+rmse & 10.00 & 9.80 & 2.00 & candidate (comparison is inclusive) \\
+rmse & 10.00 & 9.90 & 1.00 & baseline \\
+r2 & 0.50 & 0.52 & 4.00 & candidate \\
+r2 & 0.50 & 0.505 & 1.00 & baseline \\
+r2 & $-0.20$ & $-0.19$ & 5.00 & candidate \\
+r2 & 0.00 & 0.01 & undefined & candidate (strictly better) \\
+\end{tabularx}
+\end{table}
+
+\section{Final refit and outputs}
+\begin{reqs}
+\req{FR-MOD-06}{Final refit.} After selection the baseline, the champion and (with \code{save\_all\_candidates: true}) every other fitted candidate are refitted on \textbf{all Train+Val rows} with their final parameters. Only refitted pipelines are persisted --- one bundle with role \code{baseline\_champion} when baseline and champion coincide. The plugin joblib round trip is checked (\ec{E-FE-003}).
+\end{reqs}
+\begin{itemize}
+  \item \code{<run\_id>-<model>.pkl} + \code{.pkl.sha256} per persisted model (schema 1.1, embedded plugin source);
+  \item \code{<run\_id>-cv-metrics.parquet}, long format: one row per model $\times$ split $\times$ metric with \code{run\_id}, \code{model\_name}, \code{model\_role} (\code{naive}, \code{baseline}, \code{candidate}), \code{split} (\code{cv\_fold} or \code{validation}), \code{fold}, \code{metric}, \code{value}, \code{greater\_is\_better}, \code{fit\_status} and \code{params\_json};
+  \item \code{<run\_id>-training-report.md} with seven sections: Decision, HITL Overrides, Partitioning, Preprocessing, Leaderboard, Tuning and Persisted Models;
+  \item the manifest \code{promotion} block. The Test partition is never read.
+\end{itemize}
+@@C_TRAIN@@
+
+% =====================================================================
+\chapter{Phase 5 --- Evaluate}
+\label{ch:evaluate}
+
+\code{evaluate} is the first and only place where the sealed Test partition is read. It produces the unbiased estimate of the champion's quality and the evidence needed to trust or reject it.
+
+\begin{figure}[H]
+@@FLOW_EVAL@@
+\caption{Phase 5 process: holdout evaluation}\label{fig:evaluate}
+\end{figure}
+
+@@Y_EVAL@@
+
+\section{Metric suite}
+\begin{reqs}
+\req{FR-EVL-01}{Comprehensive metrics.} Every configured built-in and custom metric is computed for baseline and champion on \textbf{Train+Val} (in-sample, refitted model), \textbf{CV/Validation} (selection scores) and the \textbf{isolated Test set}.
+\end{reqs}
+\begin{itemize}
+  \item Percentile bootstrap confidence intervals on Test at \code{confidence\_level}, from \code{n\_resamples} row resamples seeded by \code{random\_state} --- identical across reruns; omitted below 30 Test rows (\ec{W-EVL-004}).
+  \item \code{mape} excludes rows with $y=0$ and reports how many (\ec{W-EVL-001}); \code{adjusted\_r2} is \code{NaN} when $n\le p+1$ (\ec{W-EVL-005}).
+  \item A champion whose Test primary metric is worse than its selection score by more than \code{degradation\_warning\_pct} raises \ec{W-EVL-003} (possible overfitting or distribution shift).
+  \item The share of Test predictions outside the training target range (extrapolation) is reported.
+\end{itemize}
+
+\begin{reqs}
+\req{FR-EVL-04}{Exact definitions.} Every metric follows the formulas of Table~\ref{tab:metrics}, including sample weighting (all except \code{max\_error}). An undefined metric is \code{NaN} with \ec{W-EVL-006}; if it is a selection metric on any fold, selection fails (\ec{E-TRN-002}).
+\end{reqs}
+
+Notation: $y_i$ observed, $\hat{y}_i$ predicted (original scale), $r_i=y_i-\hat{y}_i$, weights $w_i$ (1 when undeclared), $W=\sum w_i$, weighted mean $\langle v\rangle=\frac{1}{W}\sum w_i v_i$.
+
+\begin{table}[H]
+\caption{Built-in metric definitions}\label{tab:metrics}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\leavevmode\ttfamily\color{darkblue}}p{30mm}>{$\displaystyle}p{62mm}<{$}X@{}}
+\tablehead \h{Metric} & \multicolumn{1}{l}{\h{Formula}} & \h{Undefined when / notes} \\
+mse & \langle r^2\rangle & never \\
+rmse & \sqrt{\text{mse}} & never \\
+mae & \langle |r|\rangle & never \\
+median\_ae & \text{weighted lower median of } |r_i| & equals scikit-learn's when unweighted \\
+r2 & 1-\frac{\sum w_i r_i^2}{\sum w_i (y_i-\langle y\rangle)^2} & $\mathrm{Var}_w(y)=0$; can be negative \\
+adjusted\_r2 & 1-(1-R^2)\frac{n-1}{n-p-1} & $n\le p+1$; $p$ = columns of the transformed matrix \\
+explained\_variance & 1-\frac{\mathrm{Var}_w(r)}{\mathrm{Var}_w(y)} & $\mathrm{Var}_w(y)=0$ \\
+mape & 100\cdot\frac{\sum_{y_i\ne 0} w_i |r_i|/|y_i|}{\sum_{y_i\ne 0} w_i} & every $y_i=0$; zero targets excluded --- differs from scikit-learn \\
+smape & 100\cdot\left\langle\frac{2|r_i|}{|y_i|+|\hat{y}_i|}\right\rangle & never; range $[0,200]$, zero denominators count as 0 \\
+max\_error & \max_i |r_i| & never; never weighted \\
+huber & \langle h(r)\rangle,\ h=\begin{cases}\tfrac12 r^2 & |r|\le\delta\\ \delta(|r|-\tfrac12\delta) & \text{else}\end{cases} & never; $\delta$ = \code{huber\_delta} in target units \\
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\caption{Worked example that every implementation must reproduce to 6 decimals}\label{tab:worked}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\leavevmode\ttfamily\color{darkblue}}X>{\raggedleft}p{30mm}>{\raggedleft\arraybackslash}p{30mm}@{}}
+\tablehead \h{Metric} & \h{Unweighted} & \h{Weighted} \\
+mse & 0.500000 & 0.458333 \\
+rmse & 0.707107 & 0.677003 \\
+mae & 0.600000 & 0.583333 \\
+median\_ae & 0.500000 & 0.500000 \\
+r2 & 0.906716 & 0.922170 \\
+adjusted\_r2 & 0.813433 & 0.844340 \\
+explained\_variance & 0.906716 & 0.923349 \\
+mape & 13.988095 & 13.988095 \\
+smape & 52.017316 & 76.681097 \\
+max\_error & 1.000000 & 1.000000 \\
+huber & 0.250000 & 0.229167 \\
+\end{tabularx}
+\par\footnotesize\color{terngray} Inputs: $y=[3,0,2,7,4]$, $\hat{y}=[2.5,0.5,2,8,3]$, $p=2$, $\delta=1.0$; weighted case $w=[1,2,1,1,1]$.
+\end{table}
+
+\begin{table}[H]
+\caption{Metric direction (selection and lift)}\label{tab:direction}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright}p{30mm}>{\raggedright}p{30mm}X@{}}
+\tablehead \h{Metric} & \h{Better} & \h{Notes} \\
+@@T_METRICDIR@@
+\end{tabularx}
+\end{table}
+
+\section{Custom metrics}
+\begin{reqs}
+\req{FR-EVL-02}{Custom metric plugin.} Functions named in \code{evaluation.custom\_metrics} are imported from \code{paths.custom\_metrics\_module}. They receive 1-D \code{float64} arrays on the original scale (no NaN) and the configured keyword arguments, and return a finite float. Direction comes from \code{greater\_is\_better}; the function must not negate its result and must be pure. Checked in \code{validate}: path confinement (\ec{E-SEC-001}), import (\ec{E-PLG-001}), function present (\ec{E-PLG-002}), signature binding (\ec{E-PLG-003}), undeclared \code{custom:<name>} (\ec{E-CFG-009}). At compute time a failure is \ec{W-PLG-001} and \code{NaN}, unless the metric drives selection (\ec{E-PLG-004}).
+\end{reqs}
+@@CODE_METRIC@@
+
+\section{Residual diagnostics and explainability}
+\begin{reqs}
+\req{FR-EVL-03}{Error forensics.} Full Test predictions, residuals, absolute and percentage errors and target-quantile bins for baseline and champion go to \code{<run\_id>-test-residuals.parquet}. Four mandatory plots for the champion: \textbf{Actual vs.\ Predicted}, \textbf{Residuals vs.\ Predicted}, \textbf{Residual Distribution \& Q-Q}, \textbf{Error Boxplot by Target Decile}. The report lists the \code{top\_n\_worst\_errors} by absolute error with id columns and the 5 most important features, all escaped. Permutation importance permutes \emph{raw input columns} through the full pipeline (seeded); SHAP is computed for tree-based champions with an explainer (LightGBM, XGBoost and CatBoost natively; scikit-learn trees through the optional \code{shap} package) and skipped with \ec{W-EVL-002} otherwise, including \code{NGBRegressor}.
+\end{reqs}
+
+\begin{table}[H]
+\caption{Test residuals contract (\texttt{<run\_id>-test-residuals.parquet})}\label{tab:residuals}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\leavevmode\ttfamily\color{darkblue}}p{40mm}>{\leavevmode\ttfamily}p{16mm}X@{}}
+\tablehead \h{Column} & \h{Type} & \h{Definition} \\
+\textrm{\emph{each id variable}} & as declared & primary-key columns, original names \\
+model\_name, model\_role & string & model evaluated; \code{baseline}, \code{champion} or \code{baseline\_champion} \\
+y\_true, y\_pred & float64 & observed and predicted target, original scale \\
+residual, abs\_error & float64 & $y-\hat{y}$ and its absolute value \\
+pct\_error & float64 & $100\,r/y$; null when $y=0$ \\
+target\_quantile\_bin & int16 & $1\ldots$\code{quantile\_bins}, edges from the Train+Val target \\
+outside\_training\_range & bool & prediction outside the bundle's target range \\
+is\_composite\_outlier & bool & flagged by the composite rule with thresholds learned on training rows \\
+\end{tabularx}
+\end{table}
+\code{y\_pred} must equal the bundle's \code{pipeline.predict} output on the Test partition exactly.
+
+\section{Outputs and command}
+The evaluation report has six sections --- Summary (Test primary metric with confidence interval and the comparison with the selection score), Metrics (baseline and champion on Train+Val, CV and Test, plus the champion's interval), Diagnostic Plots, Worst Errors, Feature Importance and Extrapolation --- followed by the Leakage Audit Warning and Run Notices. The configuration used is the champion bundle's frozen snapshot, so overrides apply.
+@@C_EVAL@@
+
+% =====================================================================
+\chapter{Phase 6 --- Predict}
+\label{ch:predict}
+
+\code{predict} scores new data with a persisted bundle. It runs as its own \emph{inference run}, whose manifest references the source bundle, its hash and the training run that produced it.
+
+\begin{figure}[H]
+@@FLOW_PREDICT@@
+\caption{Phase 6 process: batch scoring with an audit}\label{fig:predict}
+\end{figure}
+
+@@Y_PREDICT@@
+
+\begin{reqs}
+\req{FR-PRD-01}{Integrity and compatibility.} Before unpickling, the bundle's SHA-256 must match its sidecar (missing: \ec{E-PRD-001}; mismatch: \ec{E-SEC-002}). An unreadable bundle schema version is \ec{E-PRD-006}. A difference in the major or minor version of scikit-learn or of the estimator's library between bundle and runtime raises \ec{W-PRD-006}. Bundles are trusted code and must only be loaded from trusted storage.
+\req{FR-PRD-02}{Input validation.} The data is ingested with the training-time sentinel, coercion and time-zone rules frozen in the bundle. No rows: \ec{E-PRD-005}. Every input-schema column must be present (\ec{E-PRD-002}). A target column is ignored (\ec{W-PRD-002}); other unknown columns follow \code{unknown\_columns}: \code{ignore} (\ec{W-PRD-001}) or \code{fail} (\ec{E-PRD-003}). Unseen categories are counted (\ec{W-PRD-005}) and handled by the fitted encoders.
+\req{FR-PRD-03}{Row preservation.} Every input row receives exactly one prediction, in input order. Out-of-range values follow their action, except that \code{drop\_row} acts as \code{coerce\_to\_nan} (\ec{W-PRD-003}). A non-finite prediction is \ec{E-PRD-004}.
+\req{FR-PRD-04}{Drift and extrapolation.} For every feature the Population Stability Index against the bundle's training profile is computed --- numerical: training decile bins; categorical: training categories plus one bin for unseen values; shares of 0 floored at $10^{-4}$. PSI $\ge$ \code{drift\_psi\_warning} raises \ec{W-PRD-004}. The share of predictions outside the training target range is reported (\ec{I-PRD-001}).
+\req{FR-PRD-05}{Outputs.} \code{<run\_id>-predictions.parquet} and \code{<run\_id>-inference-audit.json}. Predictions equal what the training run's pipeline produces for the same rows.
+\end{reqs}
+
+\[
+\mathrm{PSI}=\sum_{b}\left(p^\text{infer}_b-p^\text{train}_b\right)\ln\frac{p^\text{infer}_b}{p^\text{train}_b},\qquad p_b \leftarrow \max(p_b, 10^{-4})
+\]
+{\small\color{terngray}As implemented in \code{core/domain/profiles.py}: missing values are left out on both sides (their share is tracked separately as \code{missing\_share}), and numerical values beyond the outer training edges fall in the end bins.}
+
+\begin{table}[H]
+\caption{Predictions contract (\texttt{<run\_id>-predictions.parquet})}\label{tab:predictions}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\leavevmode\ttfamily\color{darkblue}}p{36mm}>{\leavevmode\ttfamily}p{16mm}X@{}}
+\tablehead \h{Column} & \h{Type} & \h{Definition} \\
+row\_index & int64 & 0-based position in the input file \\
+\textrm{\emph{each id variable}} & as declared & copied from the input when present \\
+prediction & float64 & prediction on the original target scale \\
+model\_name & string & from the bundle metadata \\
+source\_run\_id & string & training run that produced the bundle \\
+had\_out\_of\_range & bool & at least one feature value of the row was out of range \\
+\end{tabularx}
+\end{table}
+
+@@CODE_AUDIT@@
+The audit's invariant is \code{rows\_in == rows\_scored}.
+@@C_PREDICT@@

@@ -1,0 +1,1002 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SDD ML Regression Status</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Ternium palette (Basic brand guidelines v2.4, RGB values) */
+:root{
+  --red:#FF3300; --gray:#666666; --orange:#FF9900; --white:#FFFFFF;
+  --cyan:#01688A; --blue:#003399; --dblue:#003366; --morange:#FF8300;
+  --green:#00B451; --dgreen:#006600; --pale:#D4D4D4; --steel:#485458;
+  --tint:#F3F3F3; --line:#DCDCDC;
+  --head:"Oswald","Arial Narrow","Helvetica Neue",Arial,sans-serif;
+  --body:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --mono:"JetBrains Mono",Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#2b2b2b}
+body{font-family:var(--body);color:var(--steel);overflow:hidden}
+.deck{position:relative;width:100vw;height:100vh}
+.slide{position:absolute;left:50%;top:50%;width:1920px;height:1080px;background:var(--white);
+  transform-origin:center center;display:none;overflow:hidden;padding:96px 110px 120px}
+.slide.active{display:block}
+/* chrome */
+.kicker{position:absolute;top:64px;left:110px;font-size:22px;color:var(--gray);letter-spacing:.02em}
+.kicker b{color:var(--red);font-weight:600;margin-right:10px}
+h2{font-family:var(--head);font-weight:500;color:var(--gray);font-size:66px;line-height:1.08;margin-top:44px;letter-spacing:.005em}
+h2 .acc{color:var(--red)}
+.lede{font-size:27px;line-height:1.45;color:var(--steel);margin-top:18px;max-width:1500px}
+.foot{position:absolute;left:110px;right:110px;bottom:44px;display:flex;align-items:center;justify-content:space-between;font-size:19px;color:var(--gray)}
+.foot .pg{min-width:60px}
+.foot .src{flex:1;text-align:left;padding-left:20px;border-left:2px solid var(--line);margin-left:6px}
+.foot img{height:46px}
+.rule{position:absolute;top:0;left:110px;width:120px;height:10px;background:var(--red)}
+/* red full slides */
+.slide.red{background:var(--red);color:#fff}
+.slide.red .foot{color:#fff}
+.divider .wrap{position:absolute;left:110px;right:110px;bottom:150px;display:flex;flex-direction:column;gap:26px}
+.divider .num{font-family:var(--head);font-size:44px;font-weight:400;opacity:.85}
+.divider h1{font-family:var(--head);font-weight:600;font-size:150px;line-height:1.02;letter-spacing:-.005em;max-width:1600px}
+.divider p{font-size:32px;max-width:1300px;line-height:1.4}
+.divider .logo{position:absolute;top:96px;right:110px;height:84px}
+/* generic blocks */
+.grid{display:grid;gap:28px}
+.card{background:var(--tint);padding:28px 30px;border-top:6px solid var(--gray)}
+.card h3{font-family:var(--head);font-weight:500;font-size:31px;color:var(--gray);margin-bottom:12px}
+.card p,.card li{font-size:22px;line-height:1.45}
+.card ul{padding-left:22px}
+.card li{margin:5px 0}
+.compact .card{padding:18px 22px}.compact .card h3{font-size:27px;margin-bottom:8px}.compact .card p{font-size:19px;line-height:1.4}.compact .tag{font-size:15px}
+.c-red{border-top-color:var(--red)} .c-orange{border-top-color:var(--orange)} .c-cyan{border-top-color:var(--cyan)}
+.c-blue{border-top-color:var(--blue)} .c-green{border-top-color:var(--green)} .c-steel{border-top-color:var(--steel)}
+code,.mono{font-family:var(--mono);font-size:.86em;color:var(--dblue)}
+.tag{display:inline-block;font-family:var(--mono);font-size:17px;padding:3px 10px;border-radius:3px;background:#fff;border:1px solid var(--line);color:var(--steel);margin:3px 4px 3px 0}
+.note{font-size:19px;color:var(--gray);font-style:italic}
+table{border-collapse:collapse;width:100%}
+th{font-family:var(--head);font-weight:500;text-transform:uppercase;letter-spacing:.04em;font-size:18px;color:var(--gray);text-align:left;padding:10px 12px;border-bottom:3px solid var(--red)}
+td{font-size:19px;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+svg text{font-family:var(--body)}
+.kpi{background:var(--tint);padding:26px 28px;position:relative}
+.kpi .v{font-family:var(--head);font-weight:500;font-size:84px;line-height:1;color:var(--red)}
+.kpi .l{font-size:22px;margin-top:10px;line-height:1.35;color:var(--steel)}
+.kpi .l b{color:var(--gray)}
+.kpi.o .v{color:var(--orange)} .kpi.g .v{color:var(--gray)}
+.bar{display:flex;align-items:center;gap:14px;margin:7px 0;font-size:19px}
+.bar .n{width:250px;text-align:right;font-family:var(--mono);font-size:16px;color:var(--steel)}
+.bar .t{flex:1;height:26px;background:var(--tint);position:relative}
+.bar .f{height:100%;background:var(--red)}
+.bar .c{width:44px;font-family:var(--head);font-size:22px;color:var(--gray)}
+.pill{display:inline-block;padding:4px 12px;font-size:17px;font-weight:600;color:#fff;border-radius:2px}
+.nav{position:fixed;bottom:14px;right:18px;color:#bbb;font:13px var(--body);z-index:5;opacity:.7}
+.progress{position:fixed;left:0;bottom:0;height:4px;background:var(--red);z-index:5;transition:width .2s}
+@media print{
+  @page{size:1920px 1080px;margin:0}
+  html,body{background:#fff;overflow:visible;height:auto}
+  .deck{width:auto;height:auto}
+  .slide{display:block!important;position:relative;left:0;top:0;transform:none!important;page-break-after:always;break-after:page}
+  .nav,.progress{display:none}
+}
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+<!-- 1 TITLE -->
+<section class="slide red" data-title="Title">
+  <div style="position:absolute;top:96px;left:118px;display:flex;gap:28px;font-size:26px;line-height:1.35">
+    <div>November<br>2026</div><div style="border-left:2px solid #fff;padding-left:28px">Engine 2.6.0<br>Configuration contract 2.6</div>
+  </div>
+  <img data-logo="rev" alt="Ternium" style="position:absolute;top:96px;right:110px;height:96px">
+  <div style="position:absolute;top:300px;left:110px;right:110px;display:flex;flex-direction:column;gap:34px">
+    <h1 style="font-family:var(--head);font-weight:600;font-size:140px;line-height:1.02;max-width:1600px">Dataset-agnostic regression ML lifecycle</h1>
+    <p style="font-size:38px;line-height:1.35;max-width:1500px">Technical status of the spec-driven engine <span style="font-family:var(--mono);font-size:34px">sdd-ml-regression</span></p>
+    <p style="font-size:25px;line-height:1.5;opacity:.95">Development so far · 20 – 27 November 2026 · 29 commits · 6 merged pull requests · snapshot at commit <span style="font-family:var(--mono)">cc9e344</span></p>
+  </div>
+</section>
+
+<!-- 2 AGENDA -->
+<section class="slide" data-title="Agenda">
+  <div class="rule"></div>
+  <div class="kicker"><b>Agenda</b>sdd-ml-regression · development status</div>
+  <h2>Agenda</h2>
+  <div class="grid" style="grid-template-columns:1fr 1fr;gap:26px 80px;margin-top:56px">
+    <div style="display:flex;gap:30px;align-items:flex-start"><div style="font-family:var(--head);font-size:96px;line-height:.9;color:var(--red)">01</div><div><div style="font-family:var(--head);font-size:40px;color:var(--gray)">Context &amp; goals</div><div style="font-size:23px;margin-top:6px">Purpose, principles, non-goals, operating envelope, key figures</div></div></div>
+    <div style="display:flex;gap:30px;align-items:flex-start"><div style="font-family:var(--head);font-size:96px;line-height:.9;color:var(--orange)">04</div><div><div style="font-family:var(--head);font-size:40px;color:var(--gray)">Quality, testing &amp; security</div><div style="font-size:23px;margin-top:6px">Test pyramid, CI gates, scenario coverage, error catalogue, threat model</div></div></div>
+    <div style="display:flex;gap:30px;align-items:flex-start"><div style="font-family:var(--head);font-size:96px;line-height:.9;color:var(--red)">02</div><div><div style="font-family:var(--head);font-size:40px;color:var(--gray)">Spec-driven development &amp; architecture</div><div style="font-size:23px;margin-top:6px">SDD workflow, specification inventory, hexagonal layout, run lifecycle</div></div></div>
+    <div style="display:flex;gap:30px;align-items:flex-start"><div style="font-family:var(--head);font-size:96px;line-height:.9;color:var(--orange)">05</div><div><div style="font-family:var(--head);font-size:40px;color:var(--gray)">Status &amp; outlook</div><div style="font-size:23px;margin-top:6px">Timeline, configuration intake, pros &amp; cons, next steps, future work</div></div></div>
+    <div style="display:flex;gap:30px;align-items:flex-start"><div style="font-family:var(--head);font-size:96px;line-height:.9;color:var(--red)">03</div><div><div style="font-family:var(--head);font-size:40px;color:var(--gray)">The pipeline, stage by stage</div><div style="font-size:23px;margin-top:6px">validate · eda · train · evaluate · predict, leakage controls, HITL, run integrity</div></div></div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Sources: repository <code>sdd-ml-regression</code> (specs/, src/, tests/, CHANGELOG.md, git history)</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 3 DIVIDER 01 -->
+<section class="slide red divider" data-title="Context">
+  <img class="logo" data-logo="rev" alt="Ternium">
+  <div class="wrap"><div class="num">01</div>
+  <h1>Context &amp; goals</h1>
+  <p>What the engine is for, the principles it is built on, and where it stands in numbers.</p></div>
+</section>
+
+<!-- 4 PURPOSE -->
+<section class="slide" data-title="Purpose">
+  <div class="rule"></div>
+  <div class="kicker"><b>01 · Context</b>Main specification §1</div>
+  <h2>One engine for <span class="acc">any tabular regression dataset</span></h2>
+  <p class="lede">An end-to-end pipeline for supervised regression. Dataset schema, statistical thresholds, EDA charts, preprocessing, model candidates, search spaces and output styling all come from <code>pipeline_config.yaml</code>; the Python engine holds no column names, paths or algorithm assumptions.</p>
+  <div class="grid" style="grid-template-columns:1.35fr 1fr;margin-top:26px;gap:34px">
+    <div>
+      <div style="font-family:var(--head);font-size:28px;color:var(--gray);margin-bottom:14px">Core architectural principles</div>
+      <div class="grid" style="grid-template-columns:1fr;gap:12px">
+        <div style="display:flex;gap:18px;align-items:baseline"><span class="pill" style="background:var(--red)">1</span><div style="font-size:22px"><b>Separation of schema and execution</b> — project logic enters only via configuration and two plugin modules (custom metrics, feature transformers).</div></div>
+        <div style="display:flex;gap:18px;align-items:baseline"><span class="pill" style="background:var(--red)">2</span><div style="font-size:22px"><b>Leakage prevention by construction</b> — acquisition-time metadata, Test fixed before analysis, every stateful step fitted on training rows only.</div></div>
+        <div style="display:flex;gap:18px;align-items:baseline"><span class="pill" style="background:var(--red)">3</span><div style="font-size:22px"><b>Human-in-the-loop checkpoints</b> — EDA recommendations reviewed and overridden in a separate allow-listed YAML before training.</div></div>
+        <div style="display:flex;gap:18px;align-items:baseline"><span class="pill" style="background:var(--red)">4</span><div style="font-size:22px"><b>Deterministic reproducibility</b> — every run freezes config, dataset checksum, seeds and environment.</div></div>
+        <div style="display:flex;gap:18px;align-items:baseline"><span class="pill" style="background:var(--red)">5</span><div style="font-size:22px"><b>Fail loudly, never silently</b> — every deviation has a stable error, warning or info code; data is never altered without being counted.</div></div>
+      </div>
+    </div>
+    <div class="grid" style="grid-template-rows:auto auto;gap:22px">
+      <div class="card c-orange"><h3>Operating envelope (NFR-PERF)</h3><ul>
+        <li>Up to <b>1,000,000 rows</b>, <b>500 raw columns</b> (≤ 5,000 model features after one-hot)</li>
+        <li>16 GB RAM for the upper envelope; one machine, one process</li>
+        <li>Exactly one numerical target; data fits in memory</li></ul></div>
+      <div class="card c-steel"><h3>Non-goals</h3><ul>
+        <li>Classification, clustering, multi-output, online learning</li>
+        <li>Deep learning on raw images, audio or free text</li>
+        <li>Real-time serving (batch <code>.pkl</code> inference is in scope), distributed runs</li>
+        <li>Order-dependent features (lags, rolling windows) in this version</li></ul></div>
+    </div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Source: specs/agnostic_regression_ml_lifecycle_specification.md §1.1–1.4; specs/architecture/nfr/performance-and-operations.md</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 5 KPIs -->
+<section class="slide" data-title="At a glance">
+  <div class="rule"></div>
+  <div class="kicker"><b>01 · Context</b>Measured on the repository at commit cc9e344</div>
+  <h2>The project at a glance</h2>
+  <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:22px;margin-top:40px">
+    <div class="kpi"><div class="v">5</div><div class="l"><b>CLI stages</b> implemented: validate, eda, train, evaluate, predict (+ <code>all</code>)</div></div>
+    <div class="kpi"><div class="v">253</div><div class="l"><b>Gherkin scenarios</b> in 16 feature files, each bound to a test exactly once</div></div>
+    <div class="kpi"><div class="v">109</div><div class="l"><b>Stable codes</b> in the error catalogue: 67 errors · 37 warnings · 5 info</div></div>
+    <div class="kpi"><div class="v">19</div><div class="l"><b>Registered estimators</b> from 5 libraries (scikit-learn, LightGBM, XGBoost, CatBoost, NGBoost)</div></div>
+    <div class="kpi o"><div class="v">219</div><div class="l"><b>Fast tests</b>: 107 unit · 30 integration · 82 contract</div></div>
+    <div class="kpi o"><div class="v">78%</div><div class="l"><b>Line + branch coverage</b> of the fast suites; CI floor 75%</div></div>
+    <div class="kpi o"><div class="v">17</div><div class="l"><b>spec-lint checks</b> keep specs, fixtures, tables and tests consistent</div></div>
+    <div class="kpi o"><div class="v">9</div><div class="l"><b>Architecture Decision Records</b> (ADR-001 … ADR-009)</div></div>
+    <div class="kpi g"><div class="v">10</div><div class="l"><b>Decision tables</b> (CSV) copied into the engine and used at runtime</div></div>
+    <div class="kpi g"><div class="v">14</div><div class="l"><b>Derived-feature operations</b> plus plugin transformers</div></div>
+    <div class="kpi g"><div class="v">6,182</div><div class="l"><b>Lines of engine Python</b> (excl. generated); 6,704 test lines</div></div>
+    <div class="kpi g"><div class="v">8 days</div><div class="l"><b>29 commits, 6 PRs</b> from baseline (20 Nov) to today’s main (27 Nov)</div></div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Counts from feature files, error-policy.csv, estimator-registry.csv, pytest --collect-only, CHANGELOG.md (coverage), wc -l, git log</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 6 DIVIDER 02 -->
+<section class="slide red divider" data-title="SDD & architecture">
+  <img class="logo" data-logo="rev" alt="Ternium">
+  <div class="wrap"><div class="num">02</div>
+  <h1>Spec-driven development &amp; architecture</h1>
+  <p>Specifications are the single source of truth; code, tests and generated artifacts are derived from them and checked against them.</p></div>
+</section>
+
+<!-- 7 SDD WORKFLOW -->
+<section class="slide" data-title="SDD workflow">
+  <div class="rule"></div>
+  <div class="kicker"><b>02 · SDD</b>CONTRIBUTING.md · Makefile</div>
+  <h2>The spec-first workflow behind every change</h2>
+  <div style="margin-top:26px;background:var(--tint);border-left:10px solid var(--red);padding:20px 30px;font-size:28px;color:var(--gray);font-family:var(--head);font-weight:400">“No implementation code is written or merged without first authoring or updating the corresponding specification in <span style="font-family:var(--mono);font-size:24px">specs/</span>.”</div>
+  <svg viewBox="0 0 1700 520" width="1700" height="520" style="margin-top:30px">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#666"/></marker></defs>
+    <!-- steps -->
+    <g font-size="21">
+      <rect x="0" y="40" width="300" height="250" fill="#FF3300"/>
+      <text x="22" y="88" fill="#fff" font-family="Oswald" font-size="46">1</text>
+      <text x="22" y="135" fill="#fff" font-family="Oswald" font-size="30">Propose &amp; specify</text>
+      <text x="22" y="175" fill="#fff">Spec Change issue;</text><text x="22" y="202" fill="#fff">edit ADRs, schemas,</text><text x="22" y="229" fill="#fff">matrices, .feature files</text><text x="22" y="256" fill="#fff">in specs/</text>
+
+      <rect x="350" y="40" width="300" height="250" fill="#FF9900"/>
+      <text x="372" y="88" fill="#fff" font-family="Oswald" font-size="46">2</text>
+      <text x="372" y="135" fill="#fff" font-family="Oswald" font-size="30">Lint &amp; validate</text>
+      <text x="372" y="175" fill="#fff">make spec-lint (17 checks)</text><text x="372" y="202" fill="#fff">make spec-diff (ADR-008)</text><text x="372" y="229" fill="#fff">lint · typecheck ·</text><text x="372" y="256" fill="#fff">architecture · coverage</text>
+
+      <rect x="700" y="40" width="300" height="250" fill="#666666"/>
+      <text x="722" y="88" fill="#fff" font-family="Oswald" font-size="46">3</text>
+      <text x="722" y="135" fill="#fff" font-family="Oswald" font-size="30">Generate</text>
+      <text x="722" y="175" fill="#fff">make codegen copies</text><text x="722" y="202" fill="#fff">schemas + tables into</text><text x="722" y="229" fill="#fff">ml_cycle/generated/;</text><text x="722" y="256" fill="#fff">verify-drift fails if stale</text>
+
+      <rect x="1050" y="40" width="300" height="250" fill="#485458"/>
+      <text x="1072" y="88" fill="#fff" font-family="Oswald" font-size="46">4</text>
+      <text x="1072" y="135" fill="#fff" font-family="Oswald" font-size="30">Failing tests first</text>
+      <text x="1072" y="175" fill="#fff">contract, acceptance,</text><text x="1072" y="202" fill="#fff">integration and unit</text><text x="1072" y="229" fill="#fff">tests — Red</text>
+
+      <rect x="1400" y="40" width="300" height="250" fill="#006600"/>
+      <text x="1422" y="88" fill="#fff" font-family="Oswald" font-size="46">5</text>
+      <text x="1422" y="135" fill="#fff" font-family="Oswald" font-size="30">Implement</text>
+      <text x="1422" y="175" fill="#fff">core/ domain logic and</text><text x="1422" y="202" fill="#fff">adapters/ until</text><text x="1422" y="229" fill="#fff">make test-all passes</text><text x="1422" y="256" fill="#fff">— Green</text>
+    </g>
+    <g stroke="#666" stroke-width="3" fill="none" marker-end="url(#ar)">
+      <line x1="302" y1="165" x2="346" y2="165"/><line x1="652" y1="165" x2="696" y2="165"/><line x1="1002" y1="165" x2="1046" y2="165"/><line x1="1352" y1="165" x2="1396" y2="165"/>
+    </g>
+    <!-- CI band -->
+    <rect x="0" y="360" width="1700" height="120" fill="#F3F3F3"/>
+    <rect x="0" y="360" width="10" height="120" fill="#01688A"/>
+    <text x="34" y="405" font-family="Oswald" font-size="30" fill="#01688A">Pull request → GitHub Actions “Spec-Driven Development CI”</text>
+    <text x="34" y="448" font-size="21" fill="#485458">The same gates run again in CI (4 jobs, Python 3.11–3.13); pre-commit runs ruff, spec-lint and codegen locally; dependencies are locked in constraints.txt</text>
+    <path d="M1550,292 C1550,330 1550,330 1550,356" stroke="#01688A" stroke-width="3" fill="none" marker-end="url(#ar)"/>
+  </svg>
+  <div class="foot"><span class="pg"></span><span class="src">Source: CONTRIBUTING.md, Makefile, .pre-commit-config.yaml, .github/workflows/sdd-ci.yml</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 8 SPEC INVENTORY -->
+<section class="slide compact" data-title="Specification inventory">
+  <div class="rule"></div>
+  <div class="kicker"><b>02 · SDD</b>58 specification files under specs/</div>
+  <h2>What is specified — the single source of truth</h2>
+  <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:16px;margin-top:28px">
+    <div class="card c-red" style="grid-row:span 2"><h3>Lifecycle specification</h3><p><b>Version 2.6</b>, 633 lines. Functional requirements by area:</p>
+      <div style="margin-top:12px">
+      <span class="tag">FR-CLI</span><span class="tag">FR-RUN</span><span class="tag">FR-HITL</span><span class="tag">FR-VER</span><span class="tag">FR-CFG</span><span class="tag">FR-ING</span><span class="tag">FR-EDA</span><span class="tag">FR-VIS</span><span class="tag">FR-FE</span><span class="tag">FR-MOD</span><span class="tag">FR-EVL</span><span class="tag">FR-RPT</span><span class="tag">FR-PRD</span><span class="tag">NFR-CODE</span><span class="tag">SEC-01…10</span></div>
+      <p style="margin-top:14px">Every requirement ID must be tagged on at least one scenario (checked by spec-lint).</p></div>
+    <div class="card c-orange"><h3>9 ADRs</h3><p>Leakage-safe preprocessing · Parquet storage · JSON Schema as config truth · package layout · run manifest · HITL overrides · holdout before EDA · versioning · feature-engineering extension point</p></div>
+    <div class="card c-orange"><h3>3 JSON Schemas</h3><p><code>pipeline_config</code>, <code>hitl_overrides</code>, <code>run_manifest</code> — Draft 2020-12, <code>additionalProperties: false</code> throughout</p></div>
+    <div class="card c-cyan"><h3>16 feature files</h3><p>253 scenarios; every step matches exactly one of the step-catalogue patterns in <code>steps.md</code></p></div>
+    <div class="card c-cyan"><h3>10 decision tables</h3><p>error policy · estimator registry · derived-feature ops · metric direction · split/CV · plot types · variable options · missingness · out-of-range · deprecated keys</p></div>
+    <div class="card c-steel"><h3>9 data contracts</h3><p>model bundle · EDA summary · CV metrics · test residuals · predictions · report structure · custom-metric &amp; feature plugins · synthetic dataset</p></div>
+    <div class="card c-steel"><h3>Non-functional</h3><p>Reproducibility &amp; determinism; performance &amp; operations (envelope, atomic writes, locks, logging, time budgets)</p></div>
+    <div class="card c-green"><h3>Governance &amp; security</h3><p>Temporal-leakage policy · threat model T1–T10 · glossary · metric definitions · promotion rubric · lifecycle state machine</p></div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Source: specs/ tree; main specification §9.4 (specification index)</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 9 ARCHITECTURE -->
+<section class="slide" data-title="Architecture">
+  <div class="rule"></div>
+  <div class="kicker"><b>02 · Architecture</b>ADR-004 · enforced by import-linter</div>
+  <h2>Hexagonal layout inside one package: <span class="acc">ml_cycle</span></h2>
+  <div style="display:flex;gap:40px;margin-top:20px">
+  <svg viewBox="0 0 1160 700" width="1160" height="700">
+    <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#666"/></marker></defs>
+    <!-- generated top -->
+    <rect x="330" y="0" width="500" height="92" fill="#fff" stroke="#666" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="580" y="38" text-anchor="middle" font-family="Oswald" font-size="26" fill="#666">generated/  (do not edit)</text>
+    <text x="580" y="70" text-anchor="middle" font-size="18" fill="#485458">schemas + decision tables + contract.py ← make codegen</text>
+    <!-- hexagon core -->
+    <polygon points="580,130 830,250 830,470 580,590 330,470 330,250" fill="#FF3300"/>
+    <text x="580" y="215" text-anchor="middle" font-family="Oswald" font-size="38" fill="#fff">core</text>
+    <text x="580" y="262" text-anchor="middle" font-size="20" fill="#fff" font-weight="600">domain/ · 12 modules · 2,339 lines</text>
+    <text x="580" y="290" text-anchor="middle" font-size="17" fill="#fff">ingestion · config_rules · partitioning ·</text>
+    <text x="580" y="314" text-anchor="middle" font-size="17" fill="#fff">preprocessing · features · estimators · metrics</text>
+    <text x="580" y="338" text-anchor="middle" font-size="17" fill="#fff">selection · eda · charts · evaluation · profiles</text>
+    <line x1="400" y1="362" x2="760" y2="362" stroke="#fff" stroke-opacity=".6"/>
+    <text x="580" y="398" text-anchor="middle" font-size="20" fill="#fff" font-weight="600">use_cases/ · 1,241 lines</text>
+    <text x="580" y="424" text-anchor="middle" font-size="17" fill="#fff">validate · eda · train · evaluate · predict</text>
+    <text x="580" y="470" text-anchor="middle" font-size="18" fill="#fff">ports/ (interfaces)</text>
+    <!-- inbound -->
+    <rect x="0" y="230" width="270" height="260" fill="#666"/>
+    <text x="135" y="272" text-anchor="middle" font-family="Oswald" font-size="27" fill="#fff">adapters/inbound</text>
+    <text x="135" y="302" text-anchor="middle" font-size="18" fill="#fff">1,195 lines</text>
+    <text x="22" y="345" font-size="18" fill="#fff">cli.py (exit codes,</text><text x="22" y="370" font-size="18" fill="#fff">  run resolution)</text>
+    <text x="22" y="400" font-size="18" fill="#fff">eda_stage · train_stage</text><text x="22" y="425" font-size="18" fill="#fff">evaluate_stage</text><text x="22" y="450" font-size="18" fill="#fff">predict_stage</text>
+    <!-- outbound -->
+    <rect x="890" y="230" width="270" height="260" fill="#666"/>
+    <text x="1025" y="272" text-anchor="middle" font-family="Oswald" font-size="27" fill="#fff">adapters/outbound</text>
+    <text x="1025" y="302" text-anchor="middle" font-size="18" fill="#fff">804 lines</text>
+    <text x="910" y="345" font-size="18" fill="#fff">run_store (manifest, lock)</text><text x="910" y="372" font-size="18" fill="#fff">files (atomic writes)</text><text x="910" y="399" font-size="18" fill="#fff">bundles (joblib + sha256)</text><text x="910" y="426" font-size="18" fill="#fff">charts · reports · plugins</text><text x="910" y="453" font-size="18" fill="#fff">ngboost_regressor</text>
+    <!-- shared -->
+    <rect x="250" y="625" width="660" height="75" fill="#485458"/>
+    <text x="580" y="657" text-anchor="middle" font-family="Oswald" font-size="25" fill="#fff">shared/ · 574 lines</text>
+    <text x="580" y="687" text-anchor="middle" font-size="18" fill="#fff">config (loader, HITL merge) · errors · telemetry (JSON Lines log)</text>
+    <!-- arrows -->
+    <g stroke="#666" stroke-width="3" marker-end="url(#a2)"><line x1="272" y1="360" x2="352" y2="360"/><line x1="888" y1="360" x2="810" y2="360"/><line x1="580" y1="94" x2="580" y2="128"/></g>
+    <text x="135" y="215" text-anchor="middle" font-size="17" fill="#666">python -m ml_cycle.cli</text>
+    <text x="1025" y="215" text-anchor="middle" font-size="17" fill="#666">filesystem · joblib · matplotlib</text>
+  </svg>
+  <div style="flex:1;display:flex;flex-direction:column;gap:20px;padding-top:10px">
+    <div class="card c-red"><h3>Rules checked in CI</h3><ul>
+      <li><code>core</code> and <code>shared</code> never import <code>adapters</code></li>
+      <li><code>core</code> imports no plotting library (matplotlib, seaborn)</li>
+      <li>numpy, pandas, scikit-learn are allowed in <code>core</code> — the domain’s vocabulary</li></ul>
+      <p class="note" style="margin-top:8px">make architecture → import-linter, 2 contracts</p></div>
+    <div class="card c-steel"><h3>Why one package</h3><p>Satisfies the <code>python -m ml_cycle.cli</code> contract; <code>pip install -e .</code> exposes the engine; generated code sits at <code>ml_cycle/generated/</code> and ships the spec tables as package data.</p></div>
+  </div></div>
+  <div class="foot"><span class="pg"></span><span class="src">Source: specs/architecture/adr/004-package-layout.md; pyproject.toml [tool.importlinter]; line counts via wc -l</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 10 LIFECYCLE -->
+<section class="slide" data-title="Run lifecycle">
+  <div class="rule"></div>
+  <div class="kicker"><b>02 · Architecture</b>specs/behavior/state-machines/pipeline-lifecycle.md</div>
+  <h2>CLI and run lifecycle state machine</h2>
+  <div style="font-family:var(--mono);font-size:18px;background:var(--dblue);color:#fff;padding:14px 22px;margin-top:22px;display:inline-block">python -m ml_cycle.cli --config pipeline_config.yaml [--stage STAGE] [--run-id RUN_ID] [--model bundle.pkl] [--input new_data]</div>
+  <svg viewBox="0 -40 1700 600" width="1700" height="600" style="margin-top:6px">
+    <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#666"/></marker>
+    <marker id="a3r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#FF3300"/></marker></defs>
+    <circle cx="30" cy="150" r="16" fill="#485458"/>
+    <g font-family="Oswald" font-size="25" text-anchor="middle">
+      <rect x="80" y="110" width="210" height="80" fill="#485458"/><text x="185" y="160" fill="#fff">RESOLVE_RUN</text>
+      <rect x="370" y="110" width="200" height="80" fill="#FF3300"/><text x="470" y="160" fill="#fff">VALIDATE</text>
+      <rect x="650" y="110" width="200" height="80" fill="#FF3300"/><text x="750" y="160" fill="#fff">EDA</text>
+      <rect x="930" y="110" width="200" height="80" fill="#FF3300"/><text x="1030" y="160" fill="#fff">TRAIN</text>
+      <rect x="1210" y="110" width="200" height="80" fill="#FF3300"/><text x="1310" y="160" fill="#fff">EVALUATE</text>
+      <rect x="1480" y="200" width="210" height="80" fill="#006600"/><text x="1585" y="250" fill="#fff">COMPLETED</text>
+      <rect x="370" y="330" width="200" height="80" fill="#FF9900"/><text x="470" y="380" fill="#fff">PREDICT</text>
+      <rect x="930" y="430" width="200" height="80" fill="#666"/><text x="1030" y="480" fill="#fff">FAILED</text>
+    </g>
+    <g stroke="#666" stroke-width="3" fill="none" marker-end="url(#a3)">
+      <line x1="48" y1="150" x2="78" y2="150"/>
+      <line x1="292" y1="150" x2="366" y2="150"/>
+      <line x1="572" y1="150" x2="646" y2="150"/>
+      <line x1="852" y1="150" x2="926" y2="150"/>
+      <line x1="1132" y1="150" x2="1206" y2="150"/>
+      <path d="M1412,150 C1470,150 1560,150 1580,196"/>
+      <path d="M185,192 C185,370 260,370 366,370"/>
+      <path d="M572,370 C1100,370 1500,370 1580,284"/>
+      <path d="M470,108 C470,60 1030,40 1030,106" stroke-dasharray="7 6"/>
+    </g>
+    <path d="M185,108 C185,30 750,20 750,106" stroke="#01688A" stroke-width="3" fill="none" stroke-dasharray="7 6" marker-end="url(#a3)"/>
+    <path d="M185,108 C185,0 1310,-10 1310,106" stroke="#01688A" stroke-width="3" fill="none" stroke-dasharray="7 6" marker-end="url(#a3)"/>
+    <text x="300" y="-18" font-size="18" fill="#01688A">- - -  --run-id continuation into eda / train / evaluate (prerequisite completed, base config hash matches, lock free)</text>
+    <text x="1140" y="102" font-size="17" fill="#666">(mode train: eda skipped)</text>
+    <text x="20" y="310" font-size="18" fill="#FF9900">new</text><text x="20" y="334" font-size="18" fill="#FF9900">inference run</text>
+    <g stroke="#FF3300" stroke-width="2" fill="none" stroke-dasharray="4 5" marker-end="url(#a3r)">
+      <line x1="470" y1="192" x2="980" y2="428"/><line x1="750" y1="192" x2="1000" y2="428"/><line x1="1030" y1="192" x2="1030" y2="428"/><line x1="1310" y1="192" x2="1070" y2="428"/><line x1="570" y1="400" x2="926" y2="460"/>
+    </g>
+    <text x="1150" y="470" font-size="18" fill="#FF3300">any E-* code · SIGINT/SIGTERM (E-RUN-005)</text><text x="1150" y="496" font-size="18" fill="#FF3300">unexpected exception (E-INT-001)</text>
+  </svg>
+  <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:18px;margin-top:-20px">
+    <div class="card c-green" style="padding:16px 22px"><p><b>Exit 0</b> — success (warnings allowed)</p></div>
+    <div class="card c-red" style="padding:16px 22px"><p><b>Exit 1</b> — error · <b>2</b> — usage (E-CLI-001)</p></div>
+    <div class="card c-orange" style="padding:16px 22px"><p><b>Exit 130</b> — interrupted, stage marked failed</p></div>
+    <div class="card c-steel" style="padding:16px 22px"><p>Completed stages are immutable; failed stages can be retried</p></div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Source: pipeline-lifecycle.md (states, guards, invariants); main specification §2.1–2.3; README.md (exit codes)</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 11 DIVIDER 03 -->
+<section class="slide red divider" data-title="Pipeline">
+  <img class="logo" data-logo="rev" alt="Ternium">
+  <div class="wrap"><div class="num">03</div>
+  <h1>The pipeline, stage by stage</h1>
+  <p>All five stages are implemented as of engine 2.5.0 (24 Nov) and extended in 2.6.0.</p></div>
+</section>
+
+<!-- 12 END TO END FLOW -->
+<section class="slide" data-title="End-to-end flow">
+  <div class="rule"></div>
+  <div class="kicker"><b>03 · Pipeline</b>Main specification §2.1, §8.1</div>
+  <h2>End-to-end flow and the artifacts each stage writes</h2>
+  <svg viewBox="0 -14 1700 714" width="1700" height="714" style="margin-top:10px">
+    <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#666"/></marker></defs>
+    <!-- inputs -->
+    <g font-size="18">
+      <rect x="0" y="40" width="210" height="64" fill="#fff" stroke="#485458" stroke-width="2"/><text x="105" y="79" text-anchor="middle" fill="#485458">raw dataset</text>
+      <rect x="0" y="122" width="210" height="64" fill="#fff" stroke="#485458" stroke-width="2"/><text x="105" y="161" text-anchor="middle" fill="#485458">pipeline_config.yaml</text>
+      <rect x="0" y="204" width="210" height="64" fill="#fff" stroke="#485458" stroke-width="2"/><text x="105" y="243" text-anchor="middle" fill="#485458">hitl_overrides.yaml</text>
+    </g>
+    <!-- stages -->
+    <g font-family="Oswald" text-anchor="middle" font-size="30" fill="#fff">
+      <rect x="270" y="40" width="290" height="80" fill="#FF3300"/><text x="415" y="92">validate</text>
+      <rect x="620" y="40" width="290" height="80" fill="#FF3300"/><text x="765" y="92">eda</text>
+      <rect x="970" y="40" width="290" height="80" fill="#FF3300"/><text x="1115" y="92">train</text>
+      <rect x="1320" y="40" width="290" height="80" fill="#FF3300"/><text x="1465" y="92">evaluate</text>
+    </g>
+    <g stroke="#666" stroke-width="3" marker-end="url(#a4)" fill="none">
+      <line x1="212" y1="72" x2="266" y2="72"/><path d="M212,154 C240,154 240,90 266,90"/>
+      <line x1="562" y1="80" x2="616" y2="80"/><line x1="912" y1="80" x2="966" y2="80"/><line x1="1262" y1="80" x2="1316" y2="80"/>
+      <path d="M212,236 L240,236 L240,14 L1040,14 L1040,36"/>
+    </g>
+    <text x="620" y="8" font-size="17" fill="#666">hitl_overrides.yaml — read only on entry to train</text>
+    <!-- artifacts -->
+    <g font-size="18" fill="#485458">
+      <rect x="270" y="140" width="290" height="300" fill="#F3F3F3"/>
+      <text x="288" y="176">validated-data.parquet</text><text x="288" y="206">train / val / test .parquet</text><text x="288" y="236">run-manifest.json</text><text x="288" y="266">yyyy-mm-dd.log (JSON Lines)</text>
+      <text x="288" y="310" fill="#666" font-style="italic">schema + semantic + leakage</text><text x="288" y="336" fill="#666" font-style="italic">rules, plugins, ingestion</text><text x="288" y="362" fill="#666" font-style="italic">FR-ING-01…09, partitions</text><text x="288" y="388" fill="#666" font-style="italic">fixed here (ADR-007)</text>
+
+      <rect x="620" y="140" width="290" height="300" fill="#F3F3F3"/>
+      <text x="638" y="176">eda-report.md</text><text x="638" y="206">eda-summary.parquet</text><text x="638" y="236">declared charts</text>
+      <text x="638" y="310" fill="#666" font-style="italic">Train+Val rows only by</text><text x="638" y="336" fill="#666" font-style="italic">default; missingness,</text><text x="638" y="362" fill="#666" font-style="italic">outliers, target, VIF</text>
+
+      <rect x="970" y="250" width="290" height="190" fill="#F3F3F3"/>
+      <text x="988" y="286">&lt;model&gt;.pkl + .sha256</text><text x="988" y="316">cv-metrics.parquet</text><text x="988" y="346">training-report.md</text><text x="988" y="376">manifest promotion block</text><text x="988" y="412" fill="#666" font-style="italic">Test partition never read</text>
+
+      <rect x="1320" y="140" width="290" height="300" fill="#F3F3F3"/>
+      <text x="1338" y="176">evaluation-report.md</text><text x="1338" y="206">test-residuals.parquet</text><text x="1338" y="236">4 diagnostic plots</text>
+      <text x="1338" y="310" fill="#666" font-style="italic">first read of Test;</text><text x="1338" y="336" fill="#666" font-style="italic">bundles loaded only after</text><text x="1338" y="362" fill="#666" font-style="italic">SHA-256 check</text>
+    </g>
+    <!-- manifest band -->
+    <rect x="270" y="470" width="1340" height="56" fill="#003366"/>
+    <text x="940" y="506" text-anchor="middle" font-size="21" fill="#fff">Run manifest: stage status · artifact paths + SHA-256 · codes · config/dataset hashes · HITL · promotion · environment</text>
+    <!-- predict -->
+    <rect x="0" y="580" width="210" height="64" fill="#fff" stroke="#485458" stroke-width="2"/><text x="105" y="619" text-anchor="middle" font-size="18" fill="#485458">new data (--input)</text>
+    <rect x="270" y="570" width="290" height="84" fill="#FF9900"/><text x="415" y="622" text-anchor="middle" font-family="Oswald" font-size="30" fill="#fff">predict</text>
+    <rect x="620" y="570" width="990" height="84" fill="#F3F3F3"/>
+    <text x="640" y="604" font-size="19" fill="#485458">Own inference run · bundle from --model · writes predictions.parquet + inference-audit.json</text>
+    <text x="640" y="634" font-size="19" fill="#666" font-style="italic">drift (PSI), unseen categories, out-of-range values, extrapolation share, library versions</text>
+    <g stroke="#666" stroke-width="3" marker-end="url(#a4)" fill="none"><line x1="212" y1="612" x2="266" y2="612"/><path d="M1465,442 C1465,552 700,540 560,575"/></g>
+    <text x="1180" y="560" font-size="17" fill="#666">champion bundle</text>
+  </svg>
+  <div class="foot"><span class="pg"></span><span class="src">Every artifact is prefixed with the run_id and written atomically · Source: main specification §2.1, §8.1; README.md</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 13 VALIDATE -->
+<section class="slide" data-title="Validate">
+  <div class="rule"></div>
+  <div class="kicker"><b>03 · Pipeline</b>Stage 1 · validate</div>
+  <h2>validate: fail fast, before any analysis starts</h2>
+  <div style="display:flex;gap:44px;margin-top:30px">
+    <div style="flex:1.05">
+      <div style="font-family:var(--head);font-size:28px;color:var(--gray);margin-bottom:12px">Configuration checks, in layers</div>
+      <svg viewBox="0 0 760 440" width="760" height="440">
+        <g font-size="19">
+          <rect x="0" y="0" width="760" height="62" fill="#FF3300"/><text x="20" y="39" fill="#fff"><tspan font-weight="700">YAML 1.2 safe loader</tspan> · duplicate keys rejected (ruamel.yaml)</text>
+          <rect x="30" y="74" width="730" height="62" fill="#FF6633"/><text x="50" y="113" fill="#fff"><tspan font-weight="700">JSON Schema</tspan> · readable key paths in every message</text>
+          <rect x="60" y="148" width="700" height="62" fill="#FF8300"/><text x="80" y="187" fill="#fff"><tspan font-weight="700">Semantic rules</tspan> · data-free oracle shared with spec-lint</text>
+          <rect x="90" y="222" width="670" height="62" fill="#FF9900"/><text x="110" y="261" fill="#fff"><tspan font-weight="700">Leakage governance</tspan> · E-LEAK-001/002</text>
+          <rect x="120" y="296" width="640" height="62" fill="#666"/><text x="140" y="335" fill="#fff"><tspan font-weight="700">Plugins &amp; estimators</tspan> · import, signature, params</text>
+          <rect x="150" y="370" width="610" height="62" fill="#485458"/><text x="170" y="409" fill="#fff"><tspan font-weight="700">Outputs</tspan> · writable directories, local paths only</text>
+        </g>
+      </svg>
+      <p class="note" style="margin-top:12px">30 invalid fixtures — one per configuration-only error code — each must fail for exactly its code.</p>
+    </div>
+    <div style="flex:1">
+      <div style="font-family:var(--head);font-size:28px;color:var(--gray);margin-bottom:12px">Partitioning: split strategy × CV method</div>
+      <table style="text-align:center">
+        <tr><th></th><th style="text-align:center">kfold</th><th style="text-align:center">strat. binned</th><th style="text-align:center">group_kfold</th><th style="text-align:center">time series</th></tr>
+        <tr><td style="text-align:left"><b>random</b></td><td style="background:#00B451;color:#fff">allowed</td><td style="background:#00B451;color:#fff">allowed</td><td style="background:#FF9900;color:#fff">W-PRT-001</td><td style="background:#FF3300;color:#fff">E-CFG-008</td></tr>
+        <tr><td style="text-align:left"><b>stratified_binned</b></td><td style="background:#00B451;color:#fff">allowed</td><td style="background:#00B451;color:#fff">allowed</td><td style="background:#FF9900;color:#fff">W-PRT-001</td><td style="background:#FF3300;color:#fff">E-CFG-008</td></tr>
+        <tr><td style="text-align:left"><b>group</b></td><td style="background:#FF3300;color:#fff">E-CFG-008</td><td style="background:#FF3300;color:#fff">E-CFG-008</td><td style="background:#00B451;color:#fff">allowed</td><td style="background:#FF3300;color:#fff">E-CFG-008</td></tr>
+        <tr><td style="text-align:left"><b>temporal</b></td><td style="background:#FF3300;color:#fff">E-CFG-008</td><td style="background:#FF3300;color:#fff">E-CFG-008</td><td style="background:#FF3300;color:#fff">E-CFG-008</td><td style="background:#00B451;color:#fff">allowed</td></tr>
+      </table>
+      <div class="card c-cyan" style="margin-top:22px"><h3>Ingestion (FR-ING-01…09)</h3><p>Sentinel normalisation, type coercion, timezones, declared categories, booleans and infinities, duplicate headers, primary-key integrity, out-of-range actions, one-hot cardinality — then the validated snapshot and the Train / Validation (or CV folds) / Test partitions.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Source: ADR-003, ADR-007; split-cv-compatibility.csv; main specification §4, FR-MOD-01; tests/fixtures/invalid/config/</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 14 LEAKAGE -->
+<section class="slide" data-title="Leakage prevention">
+  <div class="rule"></div>
+  <div class="kicker"><b>03 · Pipeline</b>ADR-001 · ADR-007 · ADR-009 · temporal-leakage-policy.md</div>
+  <h2>Leakage prevention by construction</h2>
+  <div style="font-family:var(--head);font-size:28px;color:var(--gray);margin-top:30px">1 · Acquisition time decides what may enter the feature matrix X</div>
+  <svg viewBox="0 0 1700 200" width="1700" height="200" style="margin-top:10px">
+    <polygon points="0,20 520,20 560,80 520,140 0,140" fill="#00B451"/>
+    <polygon points="575,20 1095,20 1135,80 1095,140 575,140 615,80" fill="#FF9900"/>
+    <polygon points="1150,20 1700,20 1700,140 1150,140 1190,80" fill="#FF3300"/>
+    <g fill="#fff"><text x="30" y="70" font-family="Oswald" font-size="30">long_before_target</text><text x="30" y="108" font-size="20">eligible feature</text>
+    <text x="645" y="70" font-family="Oswald" font-size="30">near_target</text><text x="645" y="108" font-size="20">E-LEAK-001 unless explicit opt-in → W-LEAK-001</text>
+    <text x="1220" y="70" font-family="Oswald" font-size="30">after_target</text><text x="1220" y="108" font-size="20">stripped from X (I-LEAK-001), EDA only</text></g>
+    <text x="0" y="185" font-size="20" fill="#485458">Derived features inherit the <tspan font-weight="700">latest</tspan> acquisition time of their inputs; deriving from the target or an after_target input is a hard error (E-LEAK-002).</text>
+  </svg>
+  <div style="font-family:var(--head);font-size:28px;color:var(--gray);margin-top:16px">2 · The Test partition is fixed early and stays sealed</div>
+  <svg viewBox="0 0 1700 140" width="1700" height="140" style="margin-top:8px">
+    <line x1="20" y1="60" x2="1680" y2="60" stroke="#D4D4D4" stroke-width="8"/>
+    <g font-family="Oswald" font-size="24" text-anchor="middle">
+      <circle cx="160" cy="60" r="22" fill="#FF3300"/><text x="160" y="118" fill="#666">validate — Test written</text>
+      <circle cx="610" cy="60" r="22" fill="#666"/><text x="610" y="118" fill="#666">eda — Train+Val only</text>
+      <circle cx="1060" cy="60" r="22" fill="#666"/><text x="1060" y="118" fill="#666">train — Test never read</text>
+      <circle cx="1510" cy="60" r="22" fill="#FF3300"/><text x="1510" y="118" fill="#666">evaluate — first read</text>
+    </g>
+    <rect x="182" y="52" width="1306" height="16" fill="#FF3300" opacity=".18"/>
+    <text x="835" y="30" text-anchor="middle" font-size="19" fill="#FF3300">sealed: hashes verified on entry to every stage (E-RUN-006)</text>
+  </svg>
+  <div class="grid" style="grid-template-columns:repeat(3,1fr);gap:22px;margin-top:18px">
+    <div class="card c-red"><h3>3 · Fit on training rows only</h3><p>Imputers, encoders, scalers, winsorizers, bin edges, group means and plugins live inside the model <code>Pipeline</code> and are fitted per fold (ADR-001, ADR-009).</p></div>
+    <div class="card c-orange"><h3>4 · Humans cannot peek</h3><p>Reviewers see Train+Val statistics only; <code>include_test_rows: true</code> raises W-LEAK-002. Governance fields are never HITL-overridable.</p></div>
+    <div class="card c-steel"><h3>5 · Always reported</h3><p>Every I-LEAK / W-LEAK notice appears in a <b>Leakage Audit Warning</b> block in all three reports and in the inference audit.</p></div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Source: FR-ING-02, FR-FE-03, §5.0; ADR-001, ADR-006, ADR-007, ADR-009; leakage-prevention.feature (10 scenarios)</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 15 EDA -->
+<section class="slide" data-title="EDA">
+  <div class="rule"></div>
+  <div class="kicker"><b>03 · Pipeline</b>Stage 2 · eda (FR-EDA-01…05, FR-VIS-01…03)</div>
+  <h2>eda: deterministic analytics and controlled charts</h2>
+  <div class="grid" style="grid-template-columns:1fr 1fr;gap:30px;margin-top:30px">
+    <div class="card c-red"><h3>Missingness triage</h3>
+      <svg viewBox="0 0 760 120" width="100%" height="120">
+        <rect x="0" y="20" width="250" height="56" fill="#00B451"/><rect x="250" y="20" width="260" height="56" fill="#FF9900"/><rect x="510" y="20" width="250" height="56" fill="#FF3300"/>
+        <g fill="#fff" font-size="19" font-weight="600"><text x="16" y="55">keep_variable</text><text x="266" y="55">analyze_imputation</text><text x="526" y="55">drop_variable</text></g>
+        <g fill="#485458" font-size="17"><text x="250" y="104" text-anchor="middle">keep_max_pct</text><text x="510" y="104" text-anchor="middle">impute_max_pct</text><text x="0" y="104">0%</text><text x="760" y="104" text-anchor="end">100%</text></g>
+        <line x1="250" y1="14" x2="250" y2="84" stroke="#485458" stroke-width="2"/><line x1="510" y1="14" x2="510" y2="84" stroke="#485458" stroke-width="2"/>
+      </svg>
+      <p>Advisory only — acting on a recommendation is a HITL decision.</p></div>
+    <div class="card c-orange"><h3>Composite outlier score</h3>
+      <p style="font-family:var(--mono);font-size:22px;color:var(--dblue);margin:6px 0 10px">S<sub>i</sub> = Σ w<sub>m</sub> · I<sub>m</sub>(x<sub>i</sub>) ,  Σ w<sub>m</sub> = 1 ± 10⁻⁶</p>
+      <p>Methods: modified z-score (MAD), mean ± k·σ, tail percentiles. Flag when S<sub>i</sub> ≥ cutoff. Training action: <code>flag_only</code>, <code>winsorize</code> (bounds learned per fold) or <code>drop_from_train</code> (training rows only).</p></div>
+    <div class="card c-cyan"><h3>Target &amp; association diagnostics</h3><ul>
+      <li>Skewness, excess kurtosis, zero inflation, quantile-bin shares</li>
+      <li>Shapiro-Wilk (n ≤ 5,000) or D’Agostino-Pearson; transform recommendation (log1p / box-cox / yeo-johnson)</li>
+      <li>Pearson, Spearman, seeded mutual information; correlation pairs and VIF</li></ul></div>
+    <div class="card c-steel"><h3>Visual EDA guardrails</h3><ul>
+      <li>Only charts declared in config are drawn — no combinatorial explosion</li>
+      <li>Type check against the plot-compatibility matrix (W-VIS-001); &lt; 3 points skipped (W-VIS-002)</li>
+      <li>Large data → deterministic subsample (I-VIS-001); ≤ 12 categories + “other”; sanitised slugs</li></ul></div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Outputs: eda-report.md (8 sections), eda-summary.parquet, one figure per declared chart · Source: main specification §5</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 16 TRAIN -->
+<section class="slide" data-title="Train">
+  <div class="rule"></div>
+  <div class="kicker"><b>03 · Pipeline</b>Stage 3 · train (FR-MOD-02…07, FR-FE-01…06)</div>
+  <h2>train: one leakage-safe pipeline per model</h2>
+  <svg viewBox="0 0 1700 300" width="1700" height="300" style="margin-top:26px">
+    <defs><marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#666"/></marker></defs>
+    <rect x="0" y="0" width="1700" height="300" fill="#F3F3F3"/>
+    <text x="24" y="38" font-family="Oswald" font-size="24" fill="#666">scikit-learn Pipeline — fitted on the training rows of each fold, refitted on all Train+Val rows</text>
+    <rect x="24" y="64" width="360" height="210" fill="#FF9900"/>
+    <text x="44" y="104" font-family="Oswald" font-size="28" fill="#fff">DerivedFeatures</text>
+    <text x="44" y="140" font-size="19" fill="#fff">14 catalogue operations</text><text x="44" y="166" font-size="19" fill="#fff">+ plugin transformers</text><text x="44" y="200" font-size="19" fill="#fff">output &amp; determinism checks</text><text x="44" y="226" font-size="19" fill="#fff">(E-FE-001, E-FE-002)</text>
+    <rect x="440" y="64" width="760" height="210" fill="#FF3300"/>
+    <text x="460" y="104" font-family="Oswald" font-size="28" fill="#fff">FeatureBuilder → ColumnTransformer</text>
+    <g font-size="19" fill="#fff">
+      <text x="460" y="142">• per-feature imputers &amp; scalers</text><text x="460" y="170">• one-hot, ordinal, target, frequency</text><text x="460" y="198">• rare-category grouping</text><text x="460" y="226">• datetime parts</text>
+      <text x="830" y="142">• &lt;feature&gt;__missing indicators</text><text x="830" y="170">• constant-feature drop (W-TRN-005)</text><text x="830" y="198">• winsorizing (learned bounds)</text><text x="830" y="226">• shared once per fold by all models</text></g>
+    <rect x="1256" y="64" width="420" height="210" fill="#666"/>
+    <text x="1276" y="104" font-family="Oswald" font-size="28" fill="#fff">Estimator</text>
+    <text x="1276" y="140" font-size="19" fill="#fff">from the registry (19)</text><text x="1276" y="166" font-size="19" fill="#fff">seed + deterministic settings</text><text x="1276" y="200" font-size="19" fill="#fff">TransformedTargetRegressor</text><text x="1276" y="226" font-size="19" fill="#fff">when target_transform ≠ none</text>
+    <g stroke="#666" stroke-width="3" marker-end="url(#a5)"><line x1="386" y1="169" x2="436" y2="169"/><line x1="1202" y1="169" x2="1252" y2="169"/></g>
+  </svg>
+  <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:20px;margin-top:26px">
+    <div class="card c-steel"><h3>Benchmark</h3><p>Naive reference (mean / median), the baseline, then single, voting and stacking candidates — all on identical folds or the same validation set. Time-series CV uses expanding windows.</p></div>
+    <div class="card c-orange"><h3>Tune</h3><p>Optuna per candidate in <code>search_spaces</code>: seeded sampler, pruner on fold scores, <code>n_trials</code> and timeout (I-TRN-001). Tuned parameters carry into ensembles.</p></div>
+    <div class="card c-red"><h3>Select</h3><p>Rank by the primary metric, promote the top candidate only if it beats the baseline by the configured lift (next slide).</p></div>
+    <div class="card c-cyan"><h3>Refit &amp; persist</h3><p>Baseline and champion refitted on Train+Val; joblib bundles (schema 1.1, embedded plugin source) + <code>.sha256</code>, cv-metrics.parquet, training report.</p></div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Source: CHANGELOG.md [2.5.0] train stage; main specification §6; ADR-001, ADR-009</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 17 PROMOTION -->
+<section class="slide" data-title="Champion promotion">
+  <div class="rule"></div>
+  <div class="kicker"><b>03 · Pipeline</b>FR-MOD-05 · specs/ai/evals/regression-metrics-rubric.md</div>
+  <h2>Champion promotion rule — explicit and auditable</h2>
+  <div style="display:flex;gap:46px;margin-top:30px">
+  <svg viewBox="0 0 1000 640" width="1000" height="640">
+    <defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#666"/></marker></defs>
+    <g font-size="20">
+      <rect x="0" y="0" width="640" height="84" fill="#485458"/><text x="22" y="36" fill="#fff" font-weight="600">Selection scores</text><text x="22" y="66" fill="#fff">CV mean within Train+Val, else validation score</text>
+      <rect x="0" y="120" width="640" height="84" fill="#666"/><text x="22" y="156" fill="#fff" font-weight="600">Rank enabled, fitted candidates by primary metric</text><text x="22" y="186" fill="#fff">ties at 6 decimals → tie-breaker → config order</text>
+      <rect x="0" y="240" width="640" height="84" fill="#FF9900"/><text x="22" y="276" fill="#fff" font-weight="600">Compare top candidate with the baseline</text><text x="22" y="306" fill="#fff">direction from metric-direction.csv</text>
+      <polygon points="320,360 560,430 320,500 80,430" fill="#fff" stroke="#FF3300" stroke-width="3"/><text x="320" y="425" text-anchor="middle" fill="#FF3300" font-weight="600">lift_pct ≥</text><text x="320" y="452" text-anchor="middle" fill="#FF3300" font-weight="600">min_baseline_lift_pct ?</text>
+      <rect x="0" y="550" width="330" height="80" fill="#006600"/><text x="165" y="586" text-anchor="middle" fill="#fff" font-weight="600">yes → candidate</text><text x="165" y="614" text-anchor="middle" fill="#fff">is champion</text>
+      <rect x="400" y="550" width="330" height="80" fill="#FF3300"/><text x="565" y="586" text-anchor="middle" fill="#fff" font-weight="600">no / none fitted →</text><text x="565" y="614" text-anchor="middle" fill="#fff">baseline is champion</text>
+    </g>
+    <g stroke="#666" stroke-width="3" marker-end="url(#a6)" fill="none"><line x1="320" y1="86" x2="320" y2="116"/><line x1="320" y1="206" x2="320" y2="236"/><line x1="320" y1="326" x2="320" y2="356"/><path d="M220,472 L165,546"/><path d="M420,472 L520,546"/></g>
+    <text x="680" y="40" font-size="19" fill="#FF3300" font-weight="600">Test scores are never</text><text x="680" y="66" font-size="19" fill="#FF3300" font-weight="600">used for selection</text>
+  </svg>
+  <div style="flex:1;display:flex;flex-direction:column;gap:20px">
+    <div class="card c-red"><h3>Lift definition</h3>
+      <p style="font-family:var(--mono);font-size:19px;color:var(--dblue);line-height:1.7">lower is better:<br>100 · (M<sub>base</sub> − M<sub>cand</sub>) / |M<sub>base</sub>|<br>higher is better:<br>100 · (M<sub>cand</sub> − M<sub>base</sub>) / |M<sub>base</sub>|</p>
+      <p>If |M<sub>base</sub>| &lt; 10⁻¹², lift is undefined: promote only if strictly better.</p></div>
+    <div class="card c-orange"><h3>Safeguards</h3><ul>
+      <li><b>W-TRN-004</b> — promoted lift within CV noise (smaller than the fold standard deviation)</li>
+      <li><b>W-TRN-003</b> — champion does not beat the naive reference</li>
+      <li>Decision and inputs recorded in the manifest <code>promotion</code> block and the training report</li></ul></div>
+  </div></div>
+  <div class="foot"><span class="pg"></span><span class="src">Source: main specification FR-MOD-05, FR-MOD-07; metric-direction.csv (11 built-in metrics + custom)</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 18 ESTIMATOR REGISTRY -->
+<section class="slide" data-title="Estimator registry">
+  <div class="rule"></div>
+  <div class="kicker"><b>03 · Pipeline</b>specs/behavior/matrices/estimator-registry.csv</div>
+  <h2>Estimator registry: 19 allow-listed models</h2>
+  <div style="display:flex;gap:40px;margin-top:26px">
+    <table style="flex:1">
+      <tr><th>Estimator</th><th>Library</th><th>Roles</th><th>Tree</th></tr>
+      <tr><td>LinearRegression</td><td>scikit-learn</td><td>baseline · candidate · meta</td><td>–</td></tr>
+      <tr><td>Ridge · Lasso · ElasticNet</td><td>scikit-learn</td><td>baseline · candidate · meta</td><td>–</td></tr>
+      <tr><td>RidgeCV</td><td>scikit-learn</td><td>baseline · candidate · meta</td><td>–</td></tr>
+      <tr><td>LassoCV · ElasticNetCV</td><td>scikit-learn</td><td>candidate · meta</td><td>–</td></tr>
+      <tr><td>HuberRegressor</td><td>scikit-learn</td><td>baseline · candidate · meta</td><td>–</td></tr>
+      <tr><td>KNeighborsRegressor</td><td>scikit-learn</td><td>candidate</td><td>–</td></tr>
+      <tr><td>SVR</td><td>scikit-learn</td><td>candidate</td><td>–</td></tr>
+      <tr><td>DecisionTreeRegressor</td><td>scikit-learn</td><td>candidate</td><td>✓</td></tr>
+      <tr><td>RandomForest · ExtraTrees</td><td>scikit-learn</td><td>candidate · meta</td><td>✓</td></tr>
+      <tr><td>GradientBoosting · HistGradientBoosting</td><td>scikit-learn</td><td>candidate</td><td>✓</td></tr>
+    </table>
+    <table style="flex:1;align-self:flex-start">
+      <tr><th>Estimator</th><th>Library</th><th>Deterministic settings</th></tr>
+      <tr><td>LGBMRegressor</td><td>lightgbm ≥ 4.3</td><td>deterministic=True, force_row_wise=True</td></tr>
+      <tr><td>XGBRegressor</td><td>xgboost ≥ 2.0</td><td>tree_method=hist, device=cpu</td></tr>
+      <tr><td>CatBoostRegressor <span class="pill" style="background:var(--orange);font-size:13px">2.6</span></td><td>catboost ≥ 1.2</td><td>task_type=CPU, thread_count=1, allow_writing_files=False</td></tr>
+      <tr><td>NGBRegressor <span class="pill" style="background:var(--orange);font-size:13px">2.6</span></td><td>ngboost ≥ 0.6.1</td><td>verbose=False; point predictions only</td></tr>
+    </table>
+  </div>
+  <div class="grid" style="grid-template-columns:1fr 1fr 1fr;gap:20px;margin-top:22px">
+    <div class="card c-red" style="padding:18px 24px"><p><b>Allow-list (SEC-07)</b> — estimator strings never resolve arbitrary import paths (E-CFG-011).</p></div>
+    <div class="card c-orange" style="padding:18px 24px"><p><b>Seed injection</b> — the registry names each seed parameter; seeds in <code>params</code> are rejected (E-CFG-017).</p></div>
+    <div class="card c-steel" style="padding:18px 24px"><p><b>Parameter checks</b> — unknown <code>params</code> keys fail (E-CFG-013), read from the constructor signature.</p></div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Rows grouped for space; all 19 entries are in the CSV · GPU training excluded as non-deterministic · Source: estimator-registry.csv, CHANGELOG.md [2.6.0]</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 19 FEATURE ENGINEERING -->
+<section class="slide" data-title="Feature engineering">
+  <div class="rule"></div>
+  <div class="kicker"><b>03 · Pipeline</b>ADR-009 · derived-feature-operations.csv · feature-plugin.md</div>
+  <h2>Feature engineering without forking the engine</h2>
+  <div style="display:flex;gap:40px;margin-top:30px">
+    <div style="flex:1.25">
+      <div style="font-family:var(--head);font-size:28px;color:var(--gray);margin-bottom:14px">Declarative catalogue — 14 operations</div>
+      <div class="grid" style="grid-template-columns:repeat(2,1fr);gap:16px">
+        <div class="card c-steel" style="padding:18px 22px"><h3 style="font-size:25px">Arithmetic</h3><span class="tag">sum</span><span class="tag">difference</span><span class="tag">product</span><span class="tag">ratio</span></div>
+        <div class="card c-steel" style="padding:18px 22px"><h3 style="font-size:25px">Transforms</h3><span class="tag">log1p</span><span class="tag">sqrt</span><span class="tag">square</span><span class="tag">abs</span><span class="tag">clip</span></div>
+        <div class="card c-orange" style="padding:18px 22px"><h3 style="font-size:25px">Stateful (fitted per fold)</h3><span class="tag">bin</span><span class="tag">group_mean</span><span class="tag">group_count</span></div>
+        <div class="card c-steel" style="padding:18px 22px"><h3 style="font-size:25px">Other</h3><span class="tag">date_diff</span><span class="tag">concat</span></div>
+      </div>
+      <div class="card c-red" style="margin-top:16px;padding:18px 22px"><h3 style="font-size:25px">Plugin transformers</h3><p>scikit-learn-compatible classes in one project module. Checked in <b>validate</b> (path inside project root, importable, class present, params bind) and in <b>train</b> (output contract, deterministic transform, serialisable). Target given in <code>fit</code> only when <code>uses_target: true</code>, never in <code>transform</code>.</p></div>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;gap:18px">
+      <div class="card c-cyan"><h3>Invalid values are counted</h3><p>Division by zero, log of x ≤ −1, sqrt of a negative or non-finite plugin output become missing, are counted (W-FE-001) and imputed.</p></div>
+      <div class="card c-orange"><h3>Self-contained bundles</h3><p>Plugin source and its SHA-256 are embedded in every bundle and re-registered from that copy before unpickling — prediction never depends on the project file (FR-FE-06, SEC-10).</p></div>
+      <div class="card c-green"><h3>First-class features</h3><p>Derived features appear in EDA, charts, HITL overrides, drift profiles and permutation importance under their own names.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Out of scope in this version: order-dependent features (lags, rolling windows) — ADR-009 §6 · Source: §6.0 FR-FE-01…06</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 20 HITL -->
+<section class="slide" data-title="HITL overrides">
+  <div class="rule"></div>
+  <div class="kicker"><b>03 · Pipeline</b>ADR-006 · FR-HITL-01…03 · hitl_overrides.schema.json</div>
+  <h2>Human-in-the-loop: review after EDA, decide before training</h2>
+  <svg viewBox="0 0 1700 260" width="1700" height="260" style="margin-top:28px">
+    <defs><marker id="a7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#666"/></marker></defs>
+    <g font-size="19">
+      <rect x="0" y="40" width="290" height="150" fill="#FF3300"/><text x="20" y="84" font-family="Oswald" font-size="26" fill="#fff">1 · Run eda</text><text x="20" y="120" fill="#fff">--stage eda</text><text x="20" y="148" fill="#fff">creates run_id; base</text><text x="20" y="174" fill="#fff">config hash is fixed</text>
+      <rect x="350" y="40" width="290" height="150" fill="#666"/><text x="370" y="84" font-family="Oswald" font-size="26" fill="#fff">2 · Review</text><text x="370" y="120" fill="#fff">EDA report: triage,</text><text x="370" y="148" fill="#fff">outliers, target and</text><text x="370" y="174" fill="#fff">association findings</text>
+      <rect x="700" y="40" width="290" height="150" fill="#FF9900"/><text x="720" y="84" font-family="Oswald" font-size="26" fill="#fff">3 · Write overrides</text><text x="720" y="120" fill="#fff">hitl_overrides.yaml</text><text x="720" y="148" fill="#fff">(path set at run</text><text x="720" y="174" fill="#fff">creation)</text>
+      <rect x="1050" y="40" width="290" height="150" fill="#FF3300"/><text x="1070" y="84" font-family="Oswald" font-size="26" fill="#fff">4 · Continue</text><text x="1070" y="120" fill="#fff">--stage train</text><text x="1070" y="148" fill="#fff">--run-id &lt;run_id&gt;</text><text x="1070" y="174" fill="#fff">merge + full re-validation</text>
+      <rect x="1400" y="40" width="300" height="150" fill="#003366"/><text x="1420" y="84" font-family="Oswald" font-size="26" fill="#fff">5 · Audit trail</text><text x="1420" y="120" fill="#fff">key / before / after in</text><text x="1420" y="148" fill="#fff">manifest + training report;</text><text x="1420" y="174" fill="#fff">bundle freezes merged config</text>
+    </g>
+    <g stroke="#666" stroke-width="3" marker-end="url(#a7)"><line x1="292" y1="115" x2="346" y2="115"/><line x1="642" y1="115" x2="696" y2="115"/><line x1="992" y1="115" x2="1046" y2="115"/><line x1="1342" y1="115" x2="1396" y2="115"/></g>
+    <text x="0" y="240" font-size="19" fill="#485458">Editing pipeline_config.yaml instead would change the base config hash (E-RUN-003) — training-time changes are expressed only as overrides.</text>
+  </svg>
+  <div class="grid" style="grid-template-columns:1fr 1fr;gap:30px;margin-top:10px">
+    <div class="card c-green"><h3>Overridable (allow-list)</h3><ul>
+      <li>Per-variable preprocessing choices (imputation, scaler, encoding, …)</li>
+      <li><code>exclude_from_training</code> on variables and derived features (contract 2.5)</li>
+      <li>Outlier <code>training_action</code></li><li>Candidate <code>enabled</code> flags; tuning master switch</li></ul></div>
+    <div class="card c-red"><h3>Never overridable → E-HITL-002</h3><ul>
+      <li>Governance: <code>acquisition_time</code>, <code>allow_near_target_in_training</code>, <code>dependency</code>, <code>type</code></li>
+      <li>Partitioning settings and seeds</li><li>Anything else outside the allow-list</li>
+      <li>Unknown variable / candidate names → E-HITL-003</li></ul></div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Source: ADR-006; main specification §2.4; hitl-overrides.feature (9 scenarios); tests/integration/test_hitl_overrides.py</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 21 EVALUATE & PREDICT -->
+<section class="slide" data-title="Evaluate and predict">
+  <div class="rule"></div>
+  <div class="kicker"><b>03 · Pipeline</b>Stages 4 and 5 · §7, §8.3</div>
+  <h2>evaluate and predict: honest scores, guarded inference</h2>
+  <div class="grid" style="grid-template-columns:1fr 1fr;gap:40px;margin-top:30px">
+    <div>
+      <div style="font-family:var(--head);font-size:34px;color:var(--red);margin-bottom:14px">evaluate</div>
+      <table>
+        <tr><th>Scope</th><th>Baseline &amp; champion scored on</th></tr>
+        <tr><td><b>Train+Val</b></td><td>in-sample, from the refitted model</td></tr>
+        <tr><td><b>CV / Validation</b></td><td>selection scores from train</td></tr>
+        <tr><td><b>Isolated Test</b></td><td>first and only read of the holdout</td></tr>
+      </table>
+      <ul style="font-size:21px;line-height:1.5;margin-top:18px;padding-left:24px">
+        <li>Seeded percentile bootstrap intervals on Test (skipped below 30 rows, W-EVL-004)</li>
+        <li>Degradation vs selection score → W-EVL-003</li>
+        <li>4 plots: actual vs predicted, residuals vs predicted, residual distribution &amp; Q-Q, error boxplot by target decile</li>
+        <li>Worst errors table, permutation importance on raw columns, SHAP for tree champions, extrapolation share</li>
+      </ul>
+    </div>
+    <div>
+      <div style="font-family:var(--head);font-size:34px;color:var(--orange);margin-bottom:14px">predict</div>
+      <svg viewBox="0 0 780 330" width="780" height="330">
+        <g font-size="19">
+          <rect x="0" y="0" width="780" height="58" fill="#485458"/><text x="18" y="37" fill="#fff"><tspan font-weight="700">Integrity</tspan> · SHA-256 sidecar must match before unpickling (E-SEC-002)</text>
+          <rect x="0" y="68" width="780" height="58" fill="#666"/><text x="18" y="105" fill="#fff"><tspan font-weight="700">Compatibility</tspan> · bundle schema (E-PRD-006), library versions (W-PRD-006)</text>
+          <rect x="0" y="136" width="780" height="58" fill="#FF9900"/><text x="18" y="173" fill="#fff"><tspan font-weight="700">Ingestion</tspan> · training-time rules frozen in the bundle</text>
+          <rect x="0" y="204" width="780" height="58" fill="#FF8300"/><text x="18" y="241" fill="#fff"><tspan font-weight="700">Scoring</tspan> · one prediction per row, in input order</text>
+          <rect x="0" y="272" width="780" height="58" fill="#FF3300"/><text x="18" y="309" fill="#fff"><tspan font-weight="700">Audit</tspan> · PSI drift, unseen categories, out-of-range, extrapolation</text>
+        </g>
+      </svg>
+      <p style="font-size:21px;margin-top:16px;line-height:1.45">PSI per feature against the training profile stored in the bundle (numerical: training deciles; categorical: categories + unseen bin). Features above <code>drift_psi_warning</code> raise W-PRD-004.</p>
+    </div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Source: FR-EVL-01…04, FR-PRD-01…05; evaluation.feature (22 scenarios), prediction.feature (17 scenarios)</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 22 RUN INTEGRITY -->
+<section class="slide" data-title="Run integrity">
+  <div class="rule"></div>
+  <div class="kicker"><b>03 · Pipeline</b>ADR-005 · ADR-008 · NFR-OPS · NFR-REPRO</div>
+  <h2>Run identity, integrity and reproducibility</h2>
+  <div class="grid" style="grid-template-columns:repeat(3,1fr);gap:24px;margin-top:32px">
+    <div class="card c-red"><h3>Run identity</h3><p><code>run_id = yyyy-mm-dd-HHMMSS</code> (UTC) prefixes every artifact. Stages find upstream artifacts <b>only</b> through the manifest — no “latest run” guessing. Collisions advance one second (max 60).</p></div>
+    <div class="card c-red"><h3>Integrity</h3><p>SHA-256 of every artifact in the manifest, re-checked before each stage consumes it (E-RUN-006). Bundles carry a <code>.sha256</code> sidecar. Atomic writes via <code>.&lt;name&gt;.tmp-&lt;pid&gt;</code> then rename.</p></div>
+    <div class="card c-red"><h3>Concurrency &amp; interruption</h3><p>One invocation per run via <code>&lt;run_id&gt;.lock</code>; stale locks of dead processes reclaimed (W-RUN-001). SIGINT/SIGTERM → stage failed, lock released, exit 130.</p></div>
+    <div class="card c-orange"><h3>Reproducibility</h3><p>One <code>random_state</code> seeds splits, folds, models, Optuna, mutual information, bootstrap, permutation importance and plot subsampling. Two identical runs → same partitions, same champion, Test metrics equal to 6 decimals.</p></div>
+    <div class="card c-orange"><h3>Frozen context</h3><p>Dataset SHA-256, base-config and overrides SHA-256, merged config snapshot, Python and package versions (no environment variables — SEC-05). Dependencies locked in <code>constraints.txt</code>.</p></div>
+    <div class="card c-orange"><h3>Versioning policy</h3><p>Engine major = configuration major. Breaking → major bump; additive → minor. Bundles/manifests readable for same major and lower-or-equal minor. Enforced by <code>make spec-diff</code>.</p></div>
+  </div>
+  <div style="margin-top:26px;background:var(--dblue);color:#fff;font-family:var(--mono);font-size:18px;padding:18px 24px;line-height:1.5">{"ts": "2026-11-19T14:03:22.418Z", "level": "WARNING", "run_id": "2026-11-19-140301", "stage": "validate", "code": "W-ING-003", "message": "2 values of sensor_temp_c could not be parsed and were set to missing", ...}</div>
+  <p class="note" style="margin-top:8px">Daily JSON Lines log line — example as given in the specification (NFR-OPS-04)</p>
+  <div class="foot"><span class="pg"></span><span class="src">Source: ADR-005, ADR-008; nfr/performance-and-operations.md; nfr/reproducibility-and-determinism.md</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 23 DIVIDER 04 -->
+<section class="slide red divider" data-title="Quality">
+  <img class="logo" data-logo="rev" alt="Ternium">
+  <div class="wrap"><div class="num">04</div>
+  <h1>Quality, testing &amp; security</h1>
+  <p>How the repository proves that code and specifications agree.</p></div>
+</section>
+
+<!-- 24 TESTING & CI -->
+<section class="slide" data-title="Testing and CI">
+  <div class="rule"></div>
+  <div class="kicker"><b>04 · Quality</b>tests/ · .github/workflows/sdd-ci.yml</div>
+  <h2>Verification layers and CI quality gates</h2>
+  <div style="display:flex;gap:50px;margin-top:24px">
+    <div style="flex:0 0 720px">
+      <div style="font-family:var(--head);font-size:28px;color:var(--gray);margin-bottom:8px">Test layers (measured)</div>
+      <svg viewBox="0 0 720 470" width="720" height="470">
+        <polygon points="270,0 450,0 520,110 200,110" fill="#FF3300"/>
+        <polygon points="200,118 520,118 590,228 130,228" fill="#FF9900"/>
+        <polygon points="130,236 590,236 650,346 70,346" fill="#666"/>
+        <polygon points="70,354 650,354 720,464 0,464" fill="#485458"/>
+        <g fill="#fff" text-anchor="middle">
+          <text x="360" y="52" font-family="Oswald" font-size="30">253</text><text x="360" y="84" font-size="17">acceptance scenarios</text>
+          <text x="360" y="170" font-family="Oswald" font-size="30">82</text><text x="360" y="202" font-size="17">contract tests (specs ⇄ code)</text>
+          <text x="360" y="288" font-family="Oswald" font-size="30">30</text><text x="360" y="320" font-size="17">integration tests</text>
+          <text x="360" y="406" font-family="Oswald" font-size="30">107</text><text x="360" y="438" font-size="17">unit tests</text>
+        </g>
+      </svg>
+      <p style="font-size:20px;margin-top:10px">Acceptance suite: pytest-bdd, 394 step definitions, parallel workers; about <b>37 min</b> (was about 6.5 h serial). Fast suites: <b>78%</b> coverage, floor 75%.</p>
+    </div>
+    <div style="flex:1">
+      <div style="font-family:var(--head);font-size:28px;color:var(--gray);margin-bottom:8px">CI pipeline — every PR and push to main</div>
+      <svg viewBox="0 0 860 360" width="860" height="360">
+        <defs><marker id="a8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#666"/></marker></defs>
+        <g font-size="17">
+          <rect x="0" y="0" width="380" height="150" fill="#FF3300"/><text x="16" y="34" font-family="Oswald" font-size="23" fill="#fff">1 · Specs &amp; codegen drift</text><text x="16" y="70" fill="#fff">make spec-lint</text><text x="16" y="96" fill="#fff">make spec-diff (vs base branch)</text><text x="16" y="122" fill="#fff">make verify-drift</text>
+          <rect x="0" y="180" width="380" height="170" fill="#FF9900"/><text x="16" y="214" font-family="Oswald" font-size="23" fill="#fff">2 · Code quality</text><text x="16" y="250" fill="#fff">ruff (pinned rule set)</text><text x="16" y="276" fill="#fff">mypy</text><text x="16" y="302" fill="#fff">import-linter (ADR-004)</text><text x="16" y="328" fill="#fff">pip-audit</text>
+          <rect x="470" y="90" width="380" height="120" fill="#666"/><text x="486" y="124" font-family="Oswald" font-size="23" fill="#fff">3 · Fast suites × 3 Pythons</text><text x="486" y="158" fill="#fff">make coverage on 3.11 · 3.12 · 3.13</text><text x="486" y="184" fill="#fff">unit + integration + contract</text>
+          <rect x="470" y="250" width="380" height="100" fill="#485458"/><text x="486" y="284" font-family="Oswald" font-size="23" fill="#fff">4 · Acceptance (3.11)</text><text x="486" y="318" fill="#fff">make test-acceptance</text>
+        </g>
+        <g stroke="#666" stroke-width="3" fill="none" marker-end="url(#a8)"><path d="M382,75 C430,75 430,140 466,140"/><path d="M382,265 C430,265 430,170 466,170"/><line x1="660" y1="212" x2="660" y2="246"/></g>
+      </svg>
+      <div class="card c-cyan" style="margin-top:12px;padding:18px 24px"><h3 style="font-size:25px">17 spec-lint checks</h3><p style="font-size:19px">schemas · fixtures · reference config in spec · reference config semantics · features · matrices · error codes · paths · traceability · code assertions · step catalogue · scenario bindings · feature tags · invalid fixtures · versions · metric lists · text hygiene</p></div>
+    </div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Counts from pytest --collect-only and tools/validators/validate_specs.py; timings from CHANGELOG.md</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 25 SCENARIO COVERAGE & ERROR CATALOGUE -->
+<section class="slide" data-title="Behaviour coverage">
+  <div class="rule"></div>
+  <div class="kicker"><b>04 · Quality</b>specs/behavior/features · error-policy.csv</div>
+  <h2>Behaviour coverage and the error catalogue</h2>
+  <div style="display:flex;gap:60px;margin-top:30px">
+    <div style="flex:1">
+      <div style="font-family:var(--head);font-size:28px;color:var(--gray);margin-bottom:12px">Scenarios per feature file (253)</div>
+      <div id="bars-scen"></div>
+      <p class="note" style="margin-top:8px">Scenario outlines counted once.</p>
+    </div>
+    <div style="flex:1">
+      <div style="font-family:var(--head);font-size:28px;color:var(--gray);margin-bottom:12px">Codes by domain (109)</div>
+      <div id="bars-codes"></div>
+      <div style="display:flex;gap:14px;margin-top:16px;font-size:20px;align-items:center">
+        <span class="pill" style="background:var(--red)">67 errors (E)</span><span class="pill" style="background:var(--orange)">37 warnings (W)</span><span class="pill" style="background:var(--gray)">5 info (I)</span>
+      </div>
+      <p style="font-size:19px;margin-top:12px">Codes are append-only — never renumbered or reused. Every code is defined once and positively asserted by a scenario.</p>
+    </div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Counts from the 16 .feature files and specs/behavior/matrices/error-policy.csv</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 26 SECURITY -->
+<section class="slide" data-title="Security">
+  <div class="rule"></div>
+  <div class="kicker"><b>04 · Quality</b>specs/security/threat-models/model-bundle-and-plugin-loading.md</div>
+  <h2>Threat model: 10 threats, 10 security requirements</h2>
+  <table style="margin-top:28px">
+    <tr><th style="width:70px">ID</th><th>Threat</th><th style="width:260px">STRIDE</th><th style="width:170px">Mitigation</th></tr>
+    <tr><td><b>T1</b></td><td>Tampered or foreign <code>.pkl</code> passed to predict / evaluate runs attacker code on load</td><td>Tampering, Elevation</td><td><span class="tag">SEC-01</span></td></tr>
+    <tr><td><b>T2</b></td><td>Custom-metric module path outside the project (absolute path, <code>../</code>, symlink escape)</td><td>Elevation</td><td><span class="tag">SEC-02</span></td></tr>
+    <tr><td><b>T3</b></td><td>YAML tags (<code>!!python/object</code>) execute code during config parsing</td><td>Elevation</td><td><span class="tag">SEC-03</span></td></tr>
+    <tr><td><b>T4</b></td><td>Names from config or columns escape artifact directories via filenames</td><td>Tampering</td><td><span class="tag">SEC-04</span></td></tr>
+    <tr><td><b>T5</b></td><td>Environment variables or credentials leak into manifests, bundles or reports</td><td>Information disclosure</td><td><span class="tag">SEC-05</span></td></tr>
+    <tr><td><b>T6</b></td><td>Remote URLs in path fields trigger network fetches</td><td>Info disclosure, Tampering</td><td><span class="tag">SEC-06</span></td></tr>
+    <tr><td><b>T7</b></td><td>Estimator strings resolved via arbitrary import paths (<code>os.system</code>)</td><td>Elevation</td><td><span class="tag">SEC-07</span></td></tr>
+    <tr><td><b>T8</b></td><td>Dataset values inject Markdown / HTML or links into rendered reports</td><td>Tampering, Info disclosure</td><td><span class="tag">SEC-08</span></td></tr>
+    <tr><td><b>T9</b></td><td>Crafted <code>.xlsx</code> exhausts memory or resolves external entities</td><td>Denial of service</td><td><span class="tag">SEC-09</span></td></tr>
+    <tr><td><b>T10</b></td><td>Feature-plugin code runs with engine privileges, or embedded plugin source is swapped</td><td>Elevation, Tampering</td><td><span class="tag">SEC-02</span><span class="tag">SEC-10</span></td></tr>
+  </table>
+  <p style="font-size:20px;margin-top:18px">Covered today by the 11 scenarios of <code>security.feature</code> plus SEC-tagged scenarios in other features. Note: bundles remain <b>trusted code</b> — the SHA-256 check detects tampering, it does not sandbox a pickle.</p>
+  <div class="foot"><span class="pg"></span><span class="src">Source: threat model table (T1–T10); main specification §9.3; CHANGELOG.md</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 27 DIVIDER 05 -->
+<section class="slide red divider" data-title="Status & outlook">
+  <img class="logo" data-logo="rev" alt="Ternium">
+  <div class="wrap"><div class="num">05</div>
+  <h1>Status &amp; outlook</h1>
+  <p>Where development stands, its strengths and limitations, and what comes next.</p></div>
+</section>
+
+<!-- 28 TIMELINE -->
+<section class="slide" data-title="Timeline">
+  <div class="rule"></div>
+  <div class="kicker"><b>05 · Status</b>git log · CHANGELOG.md</div>
+  <h2>Development timeline: 20 – 27 November 2026</h2>
+  <svg viewBox="0 0 1700 640" width="1700" height="640" style="margin-top:20px">
+    <line x1="40" y1="300" x2="1680" y2="300" stroke="#D4D4D4" stroke-width="10"/>
+    <g font-family="Oswald" font-size="26" text-anchor="middle" fill="#666">
+      <text x="80" y="350">20 Nov</text><text x="300" y="350">21 Nov</text><text x="520" y="350">22 Nov</text><text x="740" y="350">23 Nov</text><text x="960" y="350">24 Nov</text><text x="1180" y="350">25 Nov</text><text x="1400" y="350">26 Nov</text><text x="1620" y="350">27 Nov</text>
+    </g>
+    <g><circle cx="80" cy="300" r="16" fill="#FF3300"/><circle cx="300" cy="300" r="16" fill="#FF3300"/><circle cx="520" cy="300" r="16" fill="#FF3300"/><circle cx="740" cy="300" r="16" fill="#FF3300"/><circle cx="960" cy="300" r="22" fill="#FF3300"/><circle cx="1180" cy="300" r="22" fill="#FF9900"/><circle cx="1400" cy="300" r="16" fill="#666"/><circle cx="1620" cy="300" r="16" fill="#666"/></g>
+    <g font-size="18" fill="#485458">
+      <!-- above -->
+      <line x1="80" y1="282" x2="80" y2="200" stroke="#FF3300" stroke-width="2"/>
+      <text x="20" y="80" font-weight="700" fill="#FF3300">Baseline</text><text x="20" y="106">SDD specifications +</text><text x="20" y="130">validate engine 0.1.0;</text><text x="20" y="154">run continuation</text><text x="20" y="178">(--run-id)</text>
+      <line x1="520" y1="282" x2="520" y2="200" stroke="#FF3300" stroke-width="2"/>
+      <text x="440" y="106" font-weight="700" fill="#FF3300">HITL overrides</text><text x="440" y="130">exclude_from_training</text><text x="440" y="154">(contract 2.5); tuning</text><text x="440" y="178">off where not tested</text>
+      <line x1="960" y1="278" x2="960" y2="200" stroke="#FF3300" stroke-width="2"/>
+      <text x="870" y="56" font-weight="700" fill="#FF3300">Release 2.5.0 · PR #1</text><text x="870" y="82">predict stage; last 10</text><text x="870" y="106">scenarios bound — every</text><text x="870" y="130">stage implemented;</text><text x="870" y="154">intake workbook + converter</text><text x="870" y="178">(PR #2, merged 25 Nov)</text>
+      <line x1="1400" y1="282" x2="1400" y2="200" stroke="#666" stroke-width="2"/>
+      <text x="1320" y="82" font-weight="700" fill="#666">Repo hygiene · PR #4</text><text x="1320" y="106">CI quality gates (lint,</text><text x="1320" y="130">mypy, audit), 3 Pythons,</text><text x="1320" y="154">acceptance harness split,</text><text x="1320" y="178">pinned ruff rule set</text>
+      <!-- below -->
+      <line x1="300" y1="318" x2="300" y2="400" stroke="#FF3300" stroke-width="2"/>
+      <text x="220" y="430" font-weight="700" fill="#FF3300">train stage</text><text x="220" y="456">3 contradicting</text><text x="220" y="480">scenarios fixed;</text><text x="220" y="504">parallel acceptance</text><text x="220" y="528">runs (pytest-xdist)</text>
+      <line x1="740" y1="318" x2="740" y2="400" stroke="#FF3300" stroke-width="2"/>
+      <text x="660" y="430" font-weight="700" fill="#FF3300">eda + evaluate</text><text x="660" y="456">stages implemented</text>
+      <line x1="1180" y1="322" x2="1180" y2="400" stroke="#FF9900" stroke-width="2"/>
+      <text x="1100" y="430" font-weight="700" fill="#FF9900">Release 2.6.0 · PR #3</text><text x="1100" y="456">CatBoost + NGBoost,</text><text x="1100" y="480">contract 2.6 (merged</text><text x="1100" y="504">26 Nov)</text>
+      <line x1="1620" y1="318" x2="1620" y2="400" stroke="#666" stroke-width="2"/>
+      <text x="1480" y="430" font-weight="700" fill="#666">PR #5 · PR #6</text><text x="1480" y="456">lists derived from specs,</text><text x="1480" y="480">ADR-004 enforced, lock</text><text x="1480" y="504">file, 75% coverage floor,</text><text x="1480" y="528">CODEOWNERS</text>
+    </g>
+  </svg>
+  <div class="foot"><span class="pg"></span><span class="src">Dates are commit dates on main (29 commits, PRs #1–#6 merged); changelog lists [2.5.0] 2026-11-24 and [2.6.0] 2026-11-25</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 29 INTAKE -->
+<section class="slide" data-title="Configuration intake">
+  <div class="rule"></div>
+  <div class="kicker"><b>05 · Status</b>assets/ · tools/generators · tools/scripts</div>
+  <h2>Onboarding a new dataset: the configuration intake workbook</h2>
+  <svg viewBox="0 0 1700 330" width="1700" height="330" style="margin-top:34px">
+    <defs><marker id="a9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#666"/></marker></defs>
+    <g font-size="19">
+      <rect x="0" y="60" width="300" height="170" fill="#003366"/><text x="20" y="102" font-family="Oswald" font-size="26" fill="#fff">Config schema</text><text x="20" y="140" fill="#fff">pipeline_config</text><text x="20" y="166" fill="#fff">.schema.json</text>
+      <rect x="380" y="60" width="300" height="170" fill="#666"/><text x="400" y="102" font-family="Oswald" font-size="26" fill="#fff">make intake-template</text><text x="400" y="140" fill="#fff">generates the .xlsx;</text><text x="400" y="166" fill="#fff">--check verifies every</text><text x="400" y="192" fill="#fff">schema key is covered</text>
+      <rect x="760" y="60" width="300" height="170" fill="#00B451"/><text x="780" y="102" font-family="Oswald" font-size="26" fill="#fff">Data owner fills it</text><text x="780" y="140" fill="#fff">dataset profile, one row</text><text x="780" y="166" fill="#fff">per column, dropdowns</text><text x="780" y="192" fill="#fff">for allowed values</text>
+      <rect x="1140" y="60" width="300" height="170" fill="#FF9900"/><text x="1160" y="102" font-family="Oswald" font-size="26" fill="#fff">intake_to_config.py</text><text x="1160" y="140" fill="#fff">bad cells reported by</text><text x="1160" y="166" fill="#fff">sheet + cell; schema +</text><text x="1160" y="192" fill="#fff">every data-free rule</text>
+      <rect x="1500" y="60" width="200" height="170" fill="#FF3300"/><text x="1520" y="140" font-family="Oswald" font-size="24" fill="#fff">pipeline_</text><text x="1520" y="172" font-family="Oswald" font-size="24" fill="#fff">config.yaml</text>
+    </g>
+    <g stroke="#666" stroke-width="3" marker-end="url(#a9)" fill="none"><line x1="302" y1="145" x2="376" y2="145"/><line x1="682" y1="145" x2="756" y2="145"/><line x1="1062" y1="145" x2="1136" y2="145"/><line x1="1442" y1="145" x2="1496" y2="145"/>
+      <path d="M1600,232 C1600,310 960,310 910,236" stroke-dasharray="7 6"/></g>
+    <text x="1110" y="320" font-size="19" fill="#666">--prefill: existing configuration → filled workbook</text>
+  </svg>
+  <div class="grid" style="grid-template-columns:repeat(3,1fr);gap:24px;margin-top:20px">
+    <div class="card c-orange"><h3>Workbook contents</h3><p>Instructions with live checks, dataset profile, one sheet per top-level configuration section (description, type, required, default, allowed values, constraints, rules), column dictionary, tables for derived features, charts, candidates, search spaces and custom metrics.</p></div>
+    <div class="card c-cyan"><h3>Kept honest by tests</h3><p><code>test_intake_template.py</code>: the workbook covers every schema key, matches the current schema, and the reference configuration round-trips through the converter unchanged.</p></div>
+    <div class="card c-steel"><h3>Do not edit by hand</h3><p>The workbook is a generated artifact: regenerate it after any schema change.</p></div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Source: README.md “Configuring a new dataset”; CHANGELOG.md [Unreleased] Tooling; STRUCTURE.md §8</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 30 PROS & CONS -->
+<section class="slide" data-title="Pros and cons">
+  <div class="rule"></div>
+  <div class="kicker"><b>05 · Outlook</b>Assessment based on the repository’s own specs, tests and changelog</div>
+  <h2>Pros and cons of the current approach</h2>
+  <div class="grid" style="grid-template-columns:1fr 1fr;gap:40px;margin-top:30px">
+    <div style="border-top:10px solid var(--green);background:var(--tint);padding:26px 32px">
+      <div style="font-family:var(--head);font-size:40px;color:var(--dgreen);margin-bottom:12px">Pros</div>
+      <ul style="font-size:24px;line-height:1.45;padding-left:26px">
+        <li><b>Single source of truth</b> — schemas and decision tables ship inside the engine; drift fails CI</li>
+        <li><b>Full traceability</b> — every requirement tagged on a scenario, every code asserted, every scenario bound once</li>
+        <li><b>Leakage-safe by construction</b> — Test sealed until evaluate; all fitting on training rows</li>
+        <li><b>Reproducible</b> — one seed everywhere; identical Test metrics to 6 decimals; locked dependencies</li>
+        <li><b>Auditable</b> — manifest with SHA-256 of every artifact; HITL changes as key / before / after</li>
+        <li><b>Extensible without forking</b> — 19 estimators, 14 derived ops, feature and metric plugins</li>
+        <li><b>Safe evolution</b> — versioning policy enforced by spec-diff; 109 stable codes</li>
+      </ul>
+    </div>
+    <div style="border-top:10px solid var(--red);background:var(--tint);padding:26px 32px">
+      <div style="font-family:var(--head);font-size:40px;color:var(--red);margin-bottom:12px">Cons</div>
+      <ul style="font-size:24px;line-height:1.45;padding-left:26px">
+        <li><b>Heavy acceptance suite</b> — about 37 min even in parallel; evaluate and predict rely mostly on it (fast-suite coverage 78%)</li>
+        <li><b>Process overhead</b> — each change needs spec, tests and often a contract-version bump</li>
+        <li><b>Pickle bundles are trusted code</b> — integrity is checked, but loading is not sandboxed</li>
+        <li><b>Bounded scope</b> — in-memory, one machine, ≤ 1M rows tested, batch inference only</li>
+        <li><b>Gaps against its own spec</b> — Pydantic models not generated, mypy not strict, performance / security / e2e test folders empty, docs-build not implemented</li>
+        <li><b>Review concentration</b> — one code owner for every path</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Source: CHANGELOG.md, pyproject.toml, Makefile, ADR-003, NFR documents, tests/ tree, .github/CODEOWNERS</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 31 NEXT STEPS -->
+<section class="slide" data-title="Next steps">
+  <div class="rule"></div>
+  <div class="kicker"><b>05 · Outlook</b>Closing gaps the specification already describes</div>
+  <h2>Next steps</h2>
+  <div class="grid" style="grid-template-columns:repeat(3,1fr);gap:24px;margin-top:34px">
+    <div class="card c-red"><div style="font-family:var(--head);font-size:56px;color:var(--red);line-height:1">1</div><h3>Generate Pydantic v2 models</h3><p>Into <code>generated/types/</code> from the JSON Schema. ADR-003 names this as “the next step”; NFR-CODE-02 requires strict Pydantic models. <code>datamodel-code-generator</code> is already a dev dependency.</p></div>
+    <div class="card c-red"><div style="font-family:var(--head);font-size:56px;color:var(--red);line-height:1">2</div><h3>Performance test suite</h3><p>Implement <code>tests/performance/</code> for the NFR-PERF targets: validate on 100k × 50 &lt; 60 s, eda &lt; 5 min, predict on 100k rows &lt; 60 s (4-core / 16 GB, tuning off). Folder is empty today.</p></div>
+    <div class="card c-red"><div style="font-family:var(--head);font-size:56px;color:var(--red);line-height:1">3</div><h3>Dedicated security tests</h3><p>§9.3 says SEC-01…SEC-10 are verified by <code>tests/security/</code>; that folder is empty today and coverage comes from feature scenarios.</p></div>
+    <div class="card c-orange"><div style="font-family:var(--head);font-size:56px;color:var(--orange);line-height:1">4</div><h3>Strict type checking</h3><p>NFR-CODE-01 asks for <code>mypy --strict</code>; the current configuration is not strict and ignores missing imports.</p></div>
+    <div class="card c-orange"><div style="font-family:var(--head);font-size:56px;color:var(--orange);line-height:1">5</div><h3>Raise the coverage floor</h3><p>Fast suites measure 78% against a 75% floor; evaluate and predict are mostly covered by acceptance only. pyproject: raise the floor as coverage grows.</p></div>
+    <div class="card c-orange"><div style="font-family:var(--head);font-size:56px;color:var(--orange);line-height:1">6</div><h3>Documentation build</h3><p><code>make docs-build</code> currently prints “not implemented yet”; <code>docs/rendered/</code> is reserved for generated documentation.</p></div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Source: ADR-003 §2; NFR-CODE-01/02; nfr/performance-and-operations.md §1; §9.3; pyproject.toml; Makefile</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 32 FUTURE WORK -->
+<section class="slide" data-title="Future work">
+  <div class="rule"></div>
+  <div class="kicker"><b>05 · Outlook</b>Deferred by decision or scaffolded but not yet specified — scope to be decided</div>
+  <h2>Future work</h2>
+  <div style="display:flex;gap:40px;margin-top:34px">
+    <div style="flex:1.1;display:flex;flex-direction:column;gap:22px">
+      <div class="card c-red"><h3>Order-dependent features</h3><p>Lags, rolling windows and cumulative statistics are explicitly deferred (ADR-009 §6): they need time-aware fold construction and inference-time history, and deserve their own ADR.</p></div>
+      <div class="card c-orange"><h3>Operational specifications</h3><p>Folders are scaffolded but empty: <code>specs/observability/</code> (metrics, traces, logs, alerts), <code>specs/infrastructure/</code> (environments, SLO, topologies) and <code>specs/api/</code> (REST, gRPC, GraphQL, async).</p></div>
+      <div class="card c-cyan"><h3>Packaging &amp; deployment</h3><p><code>infra/docker</code>, <code>infra/iac</code>, <code>infra/k8s</code> and <code>infra/policies</code> are scaffolded with no content yet; likewise <code>tests/e2e/</code> and <code>tests/ai-evals/</code>.</p></div>
+    </div>
+    <div style="flex:1">
+      <div style="background:var(--tint);border-left:10px solid var(--gray);padding:26px 32px">
+        <div style="font-family:var(--head);font-size:32px;color:var(--gray);margin-bottom:12px">Current boundaries (non-goals)</div>
+        <p style="font-size:21px;line-height:1.45;margin-bottom:12px">Any of these would require a specification change first, following the SDD workflow:</p>
+        <ul style="font-size:21px;line-height:1.5;padding-left:24px">
+          <li>Classification, clustering, multi-output or online learning</li>
+          <li>Real-time serving (only batch bundles today)</li>
+          <li>Distributed execution / data beyond memory</li>
+          <li>Free-text and raw unstructured inputs</li>
+        </ul>
+      </div>
+      <p class="note" style="margin-top:18px">This slide lists what the repository defers or leaves open; it does not represent an approved roadmap.</p>
+    </div>
+  </div>
+  <div class="foot"><span class="pg"></span><span class="src">Source: ADR-009 §6; main specification §1.3; repository tree (scaffold folders containing only .gitkeep)</span><img data-logo="full" alt="Ternium"></div>
+</section>
+
+<!-- 33 CLOSING -->
+<section class="slide" data-title="Thank you">
+  <img data-logo="full" alt="Ternium" style="position:absolute;top:300px;left:50%;transform:translateX(-50%);height:170px">
+  <div style="position:absolute;top:540px;left:0;right:0;text-align:center;font-family:var(--head);font-size:96px;color:var(--gray)">Thank you · Questions?</div>
+  <div style="position:absolute;top:700px;left:0;right:0;text-align:center;font-size:24px;color:var(--steel);line-height:1.6">Key documents in the repository: <code>README.md</code> · <code>STRUCTURE.md</code> · <code>FILES.md</code> · <code>CHANGELOG.md</code> · <code>specs/agnostic_regression_ml_lifecycle_specification.md</code></div>
+  <div class="foot"><span class="pg"></span><span class="src">sdd-ml-regression · engine 2.6.0 · configuration contract 2.6</span><span></span></div>
+</section>
+
+</div>
+<div class="progress" id="prog"></div>
+<div class="nav">← → / space · F fullscreen · Ctrl+P for PDF</div>
+<script>(function(){var L={full:'data:image/png;base64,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',rev:'data:image/png;base64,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'};document.querySelectorAll('img[data-logo]').forEach(function(i){i.src=L[i.dataset.logo];});})();</script>
+<script>
+(function(){
+  // bar charts (data from the repository)
+  var scen=[["config-validation",33],["data-ingestion",29],["model-training",27],["evaluation",22],["feature-engineering",17],["partitioning",17],["prediction",17],["run-lifecycle",16],["eda-analysis",12],["artifact-output",11],["security",11],["leakage-prevention",10],["hitl-overrides",9],["cli-execution",8],["visual-eda",8],["reproducibility",6]];
+  var codes=[["CFG config",21],["ING ingestion",20],["PRD predict",13],["RUN run",8],["PLG plugins",8],["TRN train",7],["EVL evaluate",6],["PRT partition",5],["LEAK leakage",5],["FE features",4],["VIS charts",3],["HITL overrides",3],["SEC security",2],["CLI cli",2],["IO io",1],["INT internal",1]];
+  function bars(id,data,color){var el=document.getElementById(id),max=data[0][1];data.forEach(function(d){var r=document.createElement('div');r.className='bar';r.innerHTML='<span class="n">'+d[0]+'</span><span class="t"><span class="f" style="display:block;width:'+(d[1]/max*100)+'%;background:'+color+'"></span></span><span class="c">'+d[1]+'</span>';el.appendChild(r);});}
+  bars('bars-scen',scen,'#FF3300');bars('bars-codes',codes,'#666666');
+  var slides=[].slice.call(document.querySelectorAll('.slide')),n=slides.length,i=0;
+  slides.forEach(function(s,k){var p=s.querySelector('.pg');if(p)p.textContent=(k+1)+' / '+n;});
+  function fit(){var sc=Math.min(window.innerWidth/1920,window.innerHeight/1080);slides.forEach(function(s){s.style.transform='translate(-50%,-50%) scale('+sc+')';});}
+  function show(k){i=Math.max(0,Math.min(n-1,k));slides.forEach(function(s,j){s.classList.toggle('active',j===i);});document.getElementById('prog').style.width=((i+1)/n*100)+'%';try{history.replaceState(null,'','#'+(i+1));}catch(e){}}
+  document.addEventListener('keydown',function(e){if(['ArrowRight','PageDown',' ','Enter'].indexOf(e.key)>=0){e.preventDefault();show(i+1);}else if(['ArrowLeft','PageUp','Backspace'].indexOf(e.key)>=0){e.preventDefault();show(i-1);}else if(e.key==='Home')show(0);else if(e.key==='End')show(n-1);else if(e.key==='f'||e.key==='F'){if(!document.fullscreenElement)document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();else document.exitFullscreen();}});
+  document.addEventListener('click',function(e){if(e.target.closest('a'))return;show(e.clientX>window.innerWidth/3?i+1:i-1);});
+  window.addEventListener('resize',fit);fit();
+  var h=parseInt((location.hash||'').slice(1),10);show(isNaN(h)?0:h-1);
+})();
+</script>
+</body>
+</html>

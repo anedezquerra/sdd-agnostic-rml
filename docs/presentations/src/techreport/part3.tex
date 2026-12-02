@@ -1,0 +1,342 @@
+
+% =====================================================================
+\chapter{Artifacts, bundles and reproducibility}
+\label{ch:artifacts}
+
+\section{Naming and layout}
+Every artifact carries the run's \code{run\_id} as filename prefix, whichever invocation produced it, and is written \textbf{atomically}: to a temporary file \code{.<name>.tmp-<pid>} in the target directory, then renamed. A crash never leaves a partial file under a final name, and leftovers of a killed process are removed once the target is complete.
+
+@@CODE_TREE@@
+
+\begin{table}[H]
+\caption{Artifact naming standard}\label{tab:naming}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright}p{44mm}>{\leavevmode\ttfamily\color{darkblue}}p{26mm}>{\leavevmode\ttfamily\raggedright}X>{\raggedright\arraybackslash}p{30mm}@{}}
+\tablehead \h{Artifact} & \h{Directory} & \h{File name} & \h{Format} \\
+Run manifest & manifests\_dir & <run\_id>-run-manifest.json & JSON (schema) \\
+Run lock & manifests\_dir & <run\_id>.lock & JSON, only while running \\
+Daily operational log & logs\_dir & yyyy-mm-dd.log & JSON Lines, UTC date \\
+Inference audit & logs\_dir & <run\_id>-inference-audit.json & JSON \\
+EDA, training, evaluation reports & reports\_dir & <run\_id>-\{eda,training, evaluation\}-report.md & Markdown \\
+Charts and diagnostic plots & figures\_dir & <run\_id>-<chart\_slug>.<ext> & png, svg or pdf \\
+Snapshot, partitions, summaries, metrics, residuals, predictions & temp\_parquet\_dir & <run\_id>-<dataset>.parquet & Parquet (Snappy) \\
+Model bundle & models\_dir & <run\_id>-<model>.pkl & joblib bundle \\
+Integrity sidecar & models\_dir & <run\_id>-<model>.pkl.sha256 & hex SHA-256 \\
+\end{tabularx}
+\end{table}
+
+\section{The self-contained model bundle}
+A bundle (schema version 1.1) deserializes into a dictionary with exactly five keys. Everything prediction needs travels inside it.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\small]
+  \node[rectangle,rounded corners=2mm,draw=ternred,line width=1pt,minimum width=170mm,minimum height=50mm] (bnd) at (0,0) {};
+  \node[anchor=north west,font=\hd\normalsize,text=ternred] at ([xshift=3mm,yshift=-1.5mm]bnd.north west) {<run\_id>-<model>.pkl};
+  \node[anchor=north east,font=\hd\small,text=steel] at ([xshift=-3mm,yshift=-1.5mm]bnd.north east) {+ <run\_id>-<model>.pkl.sha256};
+  \node[sbox=terngray,text width=18mm,minimum height=32mm] (sv) at (-71mm,-5mm) {schema\_\\version\\[2pt]\scriptsize\hdr "1.1"};
+  \node[sbox=ternred,text width=34mm,minimum height=32mm] (pl) at (-41mm,-5mm) {pipeline\\[2pt]\scriptsize\hdr refitted on all Train+Val:\\ \rmfamily derived features,\\ \rmfamily preprocessing, estimator,\\ \rmfamily target inverse transform};
+  \node[sbox=midorange,text width=36mm,minimum height=32mm] (is) at (-1mm,-5mm) {input\_schema\\[2pt]\scriptsize\hdr raw columns, types, ranges,\\ \rmfamily categories, acquisition time,\\ \rmfamily training profile for PSI};
+  \node[sbox=steel,text width=36mm,minimum height=32mm] (md) at (40mm,-5mm) {metadata\\[2pt]\scriptsize\hdr run, role, frozen merged\\ \rmfamily configuration, hashes, target\\ \rmfamily range, versions, CV scores};
+  \node[sbox=darkblue,text width=22mm,minimum height=32mm] (pg) at (72mm,-5mm) {plugins\\[2pt]\scriptsize\hdr embedded source\\ \rmfamily + SHA-256};
+\end{tikzpicture}
+\caption{Contents of a model bundle}\label{fig:bundle}
+\end{figure}
+
+\begin{itemize}
+  \item \code{input\_schema}: one entry per raw input column (inputs of derived features included, derived features excluded) with name, declared type, dtype, range and action, categories, acquisition time and a \textbf{training profile} computed on Train+Val --- missing share; 11 decile edges and bin shares for numerical inputs; category shares for categorical, ordinal and boolean inputs.
+  \item \code{metadata}: \code{run\_id}, model name, role (\code{baseline}, \code{champion}, \code{candidate}, \code{baseline\_champion}), timestamp, \code{config\_snapshot} (after overrides), overrides hash, dataset hash, target name and range, engine version, library versions (Python, scikit-learn, numpy, pandas, joblib and the estimator's library) and the selection-time scores. \textbf{Test metrics are never stored in the bundle}, because bundles are immutable once hashed.
+  \item Invariant: loading a bundle and predicting on the Test partition reproduces the \code{y\_pred} column of the test residuals exactly.
+\end{itemize}
+
+\section{Reports}
+\begin{reqs}
+\req{FR-RPT-01}{Fixed report structure.} The three Markdown reports have a fixed title, a header table (run ID, stage, generation time, engine and contract versions, configuration, dataset and overrides hashes, rows analysed or used), numbered sections with exact headings in a fixed order, fixed table columns and number formatting (metrics with 4 decimals, percentages with 1 decimal, counts with thousands separators, \code{NaN} written as \code{n/a} with a footnote), and the closing Leakage Audit Warning and Run Notices sections.
+\end{reqs}
+\begin{keybox}[Reports are a view, never the only record]
+Every number in a report is derived from an artifact listed in the run manifest --- the EDA summary, CV metrics, test residuals or manifest fields. Reports contain only relative links to files of the same run, and every data-derived string is escaped.
+\end{keybox}
+
+\section{Reproducibility}
+\begin{table}[H]
+\caption{Reproducibility requirements}\label{tab:repro}
+\begin{tabularx}{\linewidth}{@{}>{\leavevmode\hd\color{ternred}\raggedright}p{38mm}X@{}}
+\tablehead \h{Requirement} & \h{Specification} \\
+Global seed & One \code{random\_state} drives data splits, CV folds, model initialization, Optuna samplers, mutual information, bootstrap resampling, permutation importance and plot subsampling. \\
+Environment snapshot & Exact package and Python versions in the manifest; library versions in each bundle. Environment variables are never captured. \\
+Data checksum & SHA-256 of the input dataset bytes before any processing. \\
+Configuration freeze & SHA-256 of the base configuration and of the overrides file; merged configuration frozen in every bundle. \\
+Time base & Run IDs, manifest timestamps and the daily log use UTC --- no daylight-saving ambiguity. \\
+Determinism tolerance & Identical configuration, data, seed and environment give identical partitions, the same champion and Test metrics equal to 6 decimals. Multithreaded estimators are configured deterministically (registry settings). \\
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\chapter{Security}
+\label{ch:security}
+
+The engine is a local batch tool, but it runs code that originates outside the package in two places --- unpickling model bundles and importing plugin modules --- and turns configuration-supplied names into file paths. The threat model covers those paths plus report rendering and spreadsheet parsing.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\small]
+  \node[box=steel,text width=36mm,minimum height=16mm] (cfg) at (0,18mm) {\hd Configuration \& overrides\\ \rmfamily \scriptsize trusted but validated};
+  \node[box=terngray,text width=36mm,minimum height=16mm] (ds) at (0,0) {\hd Datasets\\ \rmfamily \scriptsize untrusted: parsed, never executed};
+  \node[box=ternred,text width=36mm,minimum height=16mm] (bd) at (0,-18mm) {\hd Model bundles\\ \rmfamily \scriptsize trusted only if from own models\_dir and verified};
+  \node[box=ternorange,text width=36mm,minimum height=16mm] (pm) at (0,-36mm) {\hd Plugin modules\\ \rmfamily \scriptsize operator code inside the project tree};
+  \node[sbox=ternred,text width=30mm,minimum height=70mm] (eng) at (110mm,-9mm) {ml\_cycle\\ engine};
+  \foreach \n/\t in {cfg/{YAML 1.2 safe loader, schema, no URLs (SEC-03, SEC-06)},ds/{safe xlsx, escaped reports, sanitized names (SEC-04, 08, 09)},bd/{SHA-256 sidecar before unpickling (SEC-01, SEC-10)},pm/{path confinement, import allow-list (SEC-02, SEC-10)}}
+     \draw[arr] (\n.east) -- node[lbl,above,text width=52mm] {\t} (eng.west|-\n.east);
+  \draw[ternred,dashed,line width=0.8pt] (80mm,30mm) -- (80mm,-48mm) node[lbl,below] {trust boundary};
+\end{tikzpicture}
+\caption{Trust boundaries and the controls applied at each}\label{fig:trust}
+\end{figure}
+
+\begin{table}[H]
+\caption{Threats (STRIDE) and mitigations}\label{tab:threats}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\leavevmode\hd\color{ternred}}p{7mm}X>{\raggedright}p{32mm}>{\leavevmode\ttfamily\arraybackslash}p{18mm}@{}}
+\tablehead \h{ID} & \h{Threat} & \h{STRIDE} & \h{Control} \\
+T1 & A tampered or foreign \code{.pkl} passed to \code{predict}/\code{evaluate} runs attacker code on load & Tampering, Elevation & SEC-01 \\
+T2 & A plugin path points outside the project (absolute path, \code{../}, symlink escape) & Elevation & SEC-02 \\
+T3 & YAML tags execute code during configuration parsing & Elevation & SEC-03 \\
+T4 & Names from configuration or dataset columns escape artifact directories via filenames & Tampering & SEC-04 \\
+T5 & Environment variables or credentials leak into manifests, bundles or reports & Information disclosure & SEC-05 \\
+T6 & Remote URLs in path fields trigger unintended network fetches & Information disclosure, Tampering & SEC-06 \\
+T7 & Estimator strings resolved via arbitrary import paths & Elevation & SEC-07 \\
+T8 & Dataset values inject Markdown/HTML or links into reports & Tampering, Information disclosure & SEC-08 \\
+T9 & A crafted \code{.xlsx} exhausts memory or resolves external entities & Denial of service, Information disclosure & SEC-09 \\
+T10 & Feature plugin code runs with engine privileges, or a bundle's embedded plugin source is swapped & Elevation, Tampering & SEC-02, SEC-10 \\
+\end{tabularx}
+\end{table}
+
+\begin{reqs}
+\req{SEC-01}{Bundle integrity.} A \code{.pkl.sha256} sidecar is written with every bundle and its hash recorded in the manifest. The loader recomputes the hash before unpickling; missing files are \ec{E-PRD-001}, a mismatch \ec{E-SEC-002}, and nothing is unpickled in either case.
+\req{SEC-02}{Plugin confinement.} Plugin module paths must be relative and, after resolving symlinks, inside the project root (\ec{E-SEC-001}); their hashes are recorded.
+\req{SEC-03}{Safe YAML.} YAML 1.2 with a safe loader; Python tags and duplicate keys are \ec{E-CFG-001}.
+\req{SEC-04}{Filename sanitization.} Names that become filenames are schema-restricted to \code{[A-Za-z0-9\_-]} or sanitized to \code{[a-z0-9\_-]}; every artifact path is verified to resolve inside its directory before writing.
+\req{SEC-05}{Secret-free artifacts.} Only the resolved configuration and package versions are recorded; environment variables are never captured or interpolated.
+\req{SEC-06}{Local paths only.} Path fields reject URL schemes at schema level (\ec{E-CFG-002}).
+\req{SEC-07}{Estimator allow-list.} Estimator names resolve only through the static registry (\ec{E-CFG-011}).
+\req{SEC-08}{Report escaping.} Markdown control characters in data-derived text are backslash-escaped, raw HTML is never emitted, newlines become spaces, and links are relative to the run's own files.
+\req{SEC-09}{Safe spreadsheets.} \code{.xlsx} is read with entity expansion and external entities disabled and a decompressed-size limit of 20$\times$ the file size; macros never run (\ec{E-ING-001}).
+\req{SEC-10}{Embedded plugin code.} Embedded plugin source is registered only after the bundle passes SEC-01 and only if its own recomputed SHA-256 matches (\ec{E-SEC-002}); plugin modules may import only the standard library, numpy, pandas, scipy and scikit-learn.
+\end{reqs}
+
+\begin{leakbox}[Residual risks (accepted, documented)]
+\begin{itemize}
+  \item An attacker with write access to \code{models\_dir} can replace a bundle \emph{and} its sidecar. Mitigation today is operational (filesystem permissions); signed bundles or a non-executable serialization format would need a future decision.
+  \item Reports can contain raw identifier and feature values (the worst-errors table). There is no personal-data classification in the configuration yet; datasets with personal data need a governance specification before reports are shared.
+\end{itemize}
+\end{leakbox}
+
+% =====================================================================
+\chapter{Operations and non-functional requirements}
+\label{ch:ops}
+
+\section{Performance targets}
+Measured on the reference configuration with tuning disabled, on a 4-core / 16 GB machine:
+
+\begin{center}
+\begin{tikzpicture}[t/.style={rectangle,fill=pale!25,minimum width=54mm,minimum height=22mm,inner sep=0pt}]
+\foreach \x/\n/\a/\b [count=\i] in {0/{< 60 s}/validate/{100,000 rows $\times$ 50 columns},1/{< 5 min}/eda/{same data},2/{< 60 s}/predict/{100,000 rows}} {
+  \node[t] (p\i) at (\x*58mm,0) {};
+  \fill[ternorange] (p\i.north west) rectangle ([yshift=-1.4mm]p\i.north east);
+  \node[anchor=north west,font=\hd\fontsize{22}{22}\selectfont,text=ternred] at ([xshift=4mm,yshift=-4mm]p\i.north west) {\n};
+  \node[anchor=south west,font=\small,text=steel,align=left] at ([xshift=4mm,yshift=2mm]p\i.south west) {\texttt{\a} \textperiodcentered{} \b};
+}
+\end{tikzpicture}
+\end{center}
+\begin{notebox}[Status]
+These targets are specified but \textbf{have not yet been measured on target hardware}; measuring them is part of the proposed pilot (Chapter~\ref{ch:next}).
+\end{notebox}
+
+\section{Operational robustness}
+\begin{table}[H]
+\caption{Operational requirements}\label{tab:ops}
+\begin{tabularx}{\linewidth}{@{}>{\leavevmode\hd\color{ternred}\raggedright}p{36mm}X@{}}
+\tablehead \h{Requirement} & \h{Behaviour} \\
+NFR-OPS-01 Atomic artifacts & Temporary file then rename; manifest rewritten atomically after each artifact; upstream hashes recomputed before use (\ec{E-RUN-006}). \\
+NFR-OPS-02 Concurrency & Exclusive creation of the manifest; one invocation per run through the lock; independent runs may share directories. \\
+NFR-OPS-03 Interruption & SIGINT/SIGTERM: stage \code{failed} with \ec{E-RUN-005}, lock released, exit 130. SIGKILL: the next \code{--run-id} invocation reclaims the stale lock (\ec{W-RUN-001}) and retries. Unexpected exceptions: \ec{E-INT-001} with the traceback in the log only. \\
+NFR-OPS-04 Logging & Daily JSON Lines log in UTC; each event has timestamp, level, run, stage, code, message and context; raw values only as counts or at most 5 sample keys; one write call per line so concurrent runs never interleave. \\
+NFR-OPS-05 Time budgets & Optuna studies bounded by \code{timeout\_seconds} (\ec{I-TRN-001}); long stages emit a progress event at least every 60 seconds. \\
+NFR-CODE-01 Code quality & Full type annotations, docstrings, structured logging, no \code{print}; strict static type checking and linting pass on the sources. \\
+\end{tabularx}
+\end{table}
+
+@@CODE_LOG@@
+
+% =====================================================================
+\chapter{Versioning and compatibility}
+\label{ch:versioning}
+
+Several artifacts carry versions. ADR-008 defines what makes a change breaking, how long old artifacts stay readable, and how deprecations work --- essential when one engine serves many projects that pin configurations and keep old bundles.
+
+\begin{table}[H]
+\caption{Versioned contracts}\label{tab:contracts}
+\begin{tabularx}{\linewidth}{@{}X>{\leavevmode\ttfamily\color{darkblue}}p{46mm}>{\raggedright\arraybackslash}p{40mm}@{}}
+\tablehead \h{Contract} & \h{Version field} & \h{Format / current} \\
+Configuration (schemas and constraining decision tables) & project.config\_version & \code{major.minor} --- 2.6 \\
+Run manifest & schema\_version & \code{major.minor} \\
+Model bundle & schema\_version & \code{major.minor} --- 1.1 \\
+Engine (\code{ml\_cycle} package) & package version & semantic versioning --- 2.6.0 \\
+Error codes & none & append-only \\
+\end{tabularx}
+\end{table}
+
+\begin{tcbraster}[raster columns=2,raster equal height,raster column skip=4mm]
+\begin{tcolorbox}[base,colback=ternred!5,colframe=ternred,title={Breaking --- major bump}]
+\small
+\begin{itemize}
+  \item removing or renaming a property, or adding a \emph{required} one;
+  \item removing an enum value, narrowing a type, tightening a bound, stricter \code{additionalProperties};
+  \item changing a \textbf{default} value;
+  \item a semantic rule that makes a valid configuration fail or produce a different model;
+  \item bundle keys or meanings another engine could not read.
+\end{itemize}
+\end{tcolorbox}
+\begin{tcolorbox}[base,colback=tgreen!6,colframe=darkgreen,title={Additive --- minor bump}]
+\small
+\begin{itemize}
+  \item an optional property whose default preserves behaviour;
+  \item a new enum value or a relaxed bound;
+  \item a new error or warning code;
+  \item a decision-table row that only allows more (as with CatBoost and NGBoost in contract 2.6).
+\end{itemize}
+\end{tcolorbox}
+\end{tcbraster}
+
+\begin{reqs}
+\req{FR-VER-01}{Versioned contracts.} Engine major = configuration major. Another major, or a higher minor than the engine supports, is \ec{E-CFG-015}.
+\req{FR-VER-02}{Deprecation.} A key scheduled for removal keeps working for at least one more minor version, raises \ec{W-CFG-002} naming its replacement, and is removed only in the next major. The deprecation table is empty: contract 2.6 deprecates no key.
+\req{FR-VER-03}{Artifact compatibility.} Bundles and manifests are read when they have the same major and a minor not above the engine's; otherwise \ec{E-PRD-006} or \ec{E-RUN-007}. Artifacts are never migrated in place; old runs are re-run with the new engine.
+\end{reqs}
+Breaking changes to the JSON Schemas are detected automatically by comparing each schema with its previous version; changes to semantic rules still need reviewer judgement guided by these rules.
+
+% =====================================================================
+\chapter{Development history}
+\label{ch:history}
+
+The engine went from the first stage to the full lifecycle in eight calendar days. The dates below come from the repository history (29 commits, 20--27 November 2026).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\small]
+  \draw[line width=2pt,pale] (0,0) -- (170mm,0);
+  \foreach \x/\d/\t/\c/\up in {
+     4/{20 Nov}/{engine 0.1.0: validate end to end; run continuation}/ternred/1,
+     28/{21 Nov}/{train stage}/ternred/0,
+     52/{22 Nov}/{human-review overrides; contract 2.5}/ternred/1,
+     76/{23 Nov}/{eda and evaluate stages}/ternred/0,
+     100/{24 Nov}/{predict stage; release 2.5.0; intake workbook}/ternred/1,
+     124/{25 Nov}/{CatBoost, NGBoost; release 2.6.0}/ternorange/0,
+     148/{26--27 Nov}/{hardening: quality gates, derived lists, locked versions}/terngray/1} {
+    \fill[\c] (\x mm,0) circle (2.4mm);
+    \ifnum\up=1
+      \node[font=\hd\small,text=\c,anchor=south] at (\x mm,4mm) {\d};
+      \node[lbl,anchor=south,text width=30mm] at (\x mm,9mm) {\t};
+    \else
+      \node[font=\hd\small,text=\c,anchor=north] at (\x mm,-4mm) {\d};
+      \node[lbl,anchor=north,text width=30mm] at (\x mm,-9mm) {\t};
+    \fi
+  }
+\end{tikzpicture}
+\caption{Development milestones}\label{fig:timeline}
+\end{figure}
+
+\begin{table}[H]
+\caption{Releases}\label{tab:releases}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\leavevmode\hd\color{ternred}}p{16mm}>{\raggedright}p{20mm}X@{}}
+\tablehead \h{Version} & \h{Date} & \h{Content} \\
+0.1.0 & 20 Nov 2026 & \code{validate} end to end: command line with exit codes and stage precedence; configuration loading (YAML 1.2, schema with readable key paths, every data-free rule, plugin imports, estimator parameter introspection, writable outputs); UTC run IDs, manifest, run lock, JSON Lines log, atomic artifacts; ingestion and partitioning. Run continuation with upstream hash verification followed the same day. \\
+2.5.0 & 24 Nov 2026 & All stages: \code{train} (pipelines, benchmarking, tuning, promotion, bundles), human-review overrides with \code{exclude\_from\_training}, \code{eda}, \code{evaluate} and \code{predict}. Deprecation mechanism, SIGTERM handling, removal of leftover temporary files, correctly rounded numeric parsing (pandas' text parser returned about one in four 17-digit values one unit in the last place off, so the same text could give different floats in training and inference). \\
+2.6.0 & 25 Nov 2026 & \code{CatBoostRegressor} (CPU, one thread for machine-independent models, no working-directory files) and \code{NGBRegressor} (engine adapter for scikit-learn ensembles; point predictions only). Parameter discovery from constructor signatures, because CatBoost's \code{get\_params()} lists only parameters that were set. Contract 2.6 (additive). \\
+after 2.6.0 & 26--27 Nov 2026 & Hardening: estimator-library and leakage-code lists derived from the decision tables instead of hand-kept copies; deprecation table and output-directory keys read from the generated specifications; layer rules enforced; lint rules pinned and widened; dependencies locked in \code{constraints.txt}. \\
+\end{tabularx}
+\end{table}
+
+\begin{keybox}[Configuration intake (24 November)]
+The intake workbook and its converter (Section~\ref{sec:intake}) were added alongside release 2.5.0, so a data owner can describe a dataset in a spreadsheet and receive a validated \code{pipeline\_config.yaml}.
+\end{keybox}
+
+% =====================================================================
+\chapter{Assessment}
+\label{ch:assessment}
+
+\begin{tcbraster}[raster columns=2,raster equal height,raster column skip=4mm]
+\begin{tcolorbox}[base,colback=tgreen!5,colframe=darkgreen,title={\large Strengths}]
+\begin{itemize}
+  \item \textbf{Reusable.} A new dataset needs a configuration, not code; the engine stays generic and upgradable.
+  \item \textbf{Leakage-safe by construction.} Temporal firewall, Test sealed until evaluation, every learned step fitted on training rows, overrides that cannot touch governance.
+  \item \textbf{Reproducible.} One seed for every random step; frozen configuration, hashes and environment; deterministic estimator settings.
+  \item \textbf{Auditable.} Manifest with hashes, codes, overrides and the promotion decision; reports traceable to artifacts.
+  \item \textbf{Fails loudly.} @@N_CODES@@ stable codes; every correction counted and reported; configuration fully checked before data is read.
+  \item \textbf{Extensible.} @@N_EST@@ registered estimators, @@N_OPS@@ derived-feature operations, plugin transformers and custom metrics.
+  \item \textbf{Comparable.} Every project gets the same reports, metrics and decision rule.
+  \item \textbf{Self-contained bundles.} Prediction needs only the bundle and the new data.
+\end{itemize}
+\end{tcolorbox}
+\begin{tcolorbox}[base,colback=ternred!4,colframe=ternred,title={\large Limitations}]
+\begin{itemize}
+  \item \textbf{Large configuration.} @@N_SECTIONS@@ sections and many per-variable options; eased, not removed, by the intake workbook.
+  \item \textbf{Bounded scale.} In memory, one machine; targets defined up to 1,000,000 rows and 500 columns.
+  \item \textbf{Batch only, regression only.} No real-time serving, no classification.
+  \item \textbf{No order-dependent features.} Lags, rolling windows and cumulative statistics are out of scope for now.
+  \item \textbf{Bundles are executable.} Pickle-based bundles must be stored in trusted locations; the sidecar does not stop an attacker who can rewrite both files.
+  \item \textbf{Optimistic selection scores} for tuned candidates (documented bias, mitigated by the lift threshold).
+  \item \textbf{Not yet proven on production data.} Performance targets not yet measured on target hardware.
+\end{itemize}
+\end{tcolorbox}
+\end{tcbraster}
+
+% =====================================================================
+\chapter{Next steps and future work}
+\label{ch:next}
+
+\begin{notebox}[Status of this chapter]
+Everything in this chapter is a \textbf{proposal} derived from the current status, the documented limitations and the residual risks. None of it is an approved plan.
+\end{notebox}
+
+\section{Next steps (proposed)}
+@@FLOW_NEXT@@
+
+\begin{table}[H]
+\caption{Proposed next steps}\label{tab:next}
+\begin{tabularx}{\linewidth}{@{}>{\leavevmode\hd\color{ternred}\raggedright}p{30mm}X>{\raggedright\arraybackslash}p{44mm}@{}}
+\tablehead \h{Step} & \h{Content} & \h{Done when} \\
+1 · Pilot dataset & Select a first real regression use case; the data owner fills the intake workbook and the converter produces the configuration. & \code{validate} passes on the real data. \\
+2 · Review cycle & Agree who reads the EDA report and signs off the overrides file before training. & One staged run (\code{eda} $\rightarrow$ review $\rightarrow$ \code{train} $\rightarrow$ \code{evaluate}) completed with a recorded override decision. \\
+3 · Measure & Time \code{validate}, \code{eda} and \code{predict} on target hardware against the specified targets. & Measured times recorded next to the targets. \\
+4 · Operate & Define trusted storage for model bundles and the process to promote a champion bundle to use. & Bundles stored with restricted write access; promotion owner named. \\
+5 · Template & Keep the pilot configuration and review notes as the starting point for the next datasets. & Second dataset onboarded from the template. \\
+\end{tabularx}
+\end{table}
+
+\begin{proposalbox}[Pilot exit criteria (proposed)]
+One real dataset taken through validate $\rightarrow$ eda $\rightarrow$ review $\rightarrow$ train $\rightarrow$ evaluate; a champion accepted by the business owner; a first batch scored with its drift audit; and the three performance targets measured: \code{validate} on 100k $\times$ 50 under 60 s, \code{eda} under 5 min, \code{predict} on 100k rows under 60 s.
+\end{proposalbox}
+
+\begin{proposalbox}[Decisions needed to start the pilot (proposed)]
+\begin{enumerate}
+  \item Select the pilot regression use case and name its data owner, who fills the intake workbook.
+  \item Nominate the reviewer(s) who read the EDA report and sign off the overrides before training.
+  \item Confirm the target hardware for the performance measurements and the trusted storage for model bundles.
+\end{enumerate}
+\end{proposalbox}
+
+\section{Future work (candidate directions)}
+\begin{table}[H]
+\caption{Candidate directions for future work}\label{tab:future}
+\begin{tabularx}{\linewidth}{@{}>{\leavevmode\hd\color{steel}\raggedright}p{36mm}X>{\raggedright\arraybackslash}p{40mm}@{}}
+\tablehead \h{Direction} & \h{Rationale and scope} & \h{Origin} \\
+Time-aware features & Lags, rolling windows and cumulative statistics need time-aware fold construction and inference-time history. & Deferred by ADR-009 \S6; would need its own decision record. \\
+More estimators & The registry grows additively (minor contract bump) if each new model can be seeded deterministically and fits the pipeline interface. & Pattern of contract 2.6. \\
+Drift over time & Trend per-feature PSI across successive inference audits to signal when retraining is due. & Builds on the existing inference audit. \\
+Signed bundles & Signatures or a non-executable serialization format so a rewritten bundle and sidecar are detected. & Residual risk of the threat model. \\
+Personal-data governance & Classify columns so reports with identifiers or feature values can be shared safely. & Residual risk of the threat model. \\
+Generated configuration models & Generate the typed configuration models from the schema, as already done for the schemas and decision tables. & Next step named in ADR-003. \\
+Wider scope & Classification, real-time scoring, larger-than-memory data --- today's non-goals, each a scope decision. & Non-goals of the specification. \\
+\end{tabularx}
+\end{table}
