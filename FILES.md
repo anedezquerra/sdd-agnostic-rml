@@ -106,7 +106,7 @@ tools/validators/validate_specs.py + tests/contract/  ──► check that all o
 * **Authority:** Governance (summarises CONTRIBUTING.md and the ADRs; they win on conflict).
 
 ### [.claude/settings.json](.claude/settings.json)
-* **Purpose:** Claude Code project settings: commits and pull requests carry no AI attribution lines.
+* **Purpose:** Claude Code project settings: commits and pull requests carry no AI attribution lines, and a `PreToolUse` hook runs `.claude/hooks/protect_generated.py` before every file edit.
 * **Authority:** Governance.
 
 ### [.claude/skills/spec-change/SKILL.md](.claude/skills/spec-change/SKILL.md)
@@ -115,6 +115,30 @@ tools/validators/validate_specs.py + tests/contract/  ──► check that all o
 
 ### [.claude/skills/add-error-code/SKILL.md](.claude/skills/add-error-code/SKILL.md)
 * **Purpose:** Claude Code skill for a new `E-`/`W-`/`I-` code: choosing the code, the `error-policy.csv` row, the specification text, the contract decision, the asserting scenario, the invalid fixture and oracle entry for configuration-only codes, and raising or recording it in the engine.
+* **Authority:** Governance.
+
+### [.claude/skills/add-estimator/SKILL.md](.claude/skills/add-estimator/SKILL.md)
+* **Purpose:** Claude Code skill for a new regressor: registry row and its columns, dependency and lock, contract bump, an adapter when the library is not fully scikit-learn compatible, SHAP handling in evaluate, and the training scenario row.
+* **Authority:** Governance.
+
+### [.claude/skills/new-adr/SKILL.md](.claude/skills/new-adr/SKILL.md)
+* **Purpose:** Claude Code skill for an Architecture Decision Record: when one is needed, the next number, the Status/Context/Decision/Consequences format, superseding, and the links from the specification, FILES.md and the CHANGELOG.
+* **Authority:** Governance.
+
+### [.claude/skills/add-plugin/SKILL.md](.claude/skills/add-plugin/SKILL.md)
+* **Purpose:** Claude Code skill for a project's custom metric or feature-transformer plugin: when a plugin is needed, the contract and security limits, the configuration declaration, the codes each check raises, and how to verify it.
+* **Authority:** Governance.
+
+### [.claude/skills/run-pipeline/SKILL.md](.claude/skills/run-pipeline/SKILL.md)
+* **Purpose:** Claude Code skill for a real end-to-end run in a scratch folder: the reference configuration, its plugins and the synthetic data, tuning off, `--stage all` then `--stage predict`, and where the manifests, reports, predictions and logs land.
+* **Authority:** Governance.
+
+### [.claude/skills/intake-to-config/SKILL.md](.claude/skills/intake-to-config/SKILL.md)
+* **Purpose:** Claude Code skill for converting a filled intake workbook into `pipeline_config.yaml` with `tools/scripts/intake_to_config.py`, explaining cell and rule errors, prefilling a workbook from YAML, and the data checks that follow.
+* **Authority:** Governance.
+
+### [.claude/hooks/protect_generated.py](.claude/hooks/protect_generated.py)
+* **Purpose:** `PreToolUse` hook that blocks Claude Code's file tools from editing `src/ml_cycle/generated/`, `tests/fixtures/invalid/config/` and `assets/pipeline_config_intake_template.xlsx`, naming the generator to run instead. The generators themselves are unaffected.
 * **Authority:** Governance.
 
 ---

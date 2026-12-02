@@ -7,11 +7,14 @@ A spec-driven regression engine (`ml_cycle`). `specs/` is the source of truth; c
 
 ## Golden rules
 - **Specs first.** A behaviour change starts in `specs/` (specification, schema, decision table, feature file or ADR), then codegen, then a failing test, then code. Use the `spec-change` skill; for a new `E-`/`W-`/`I-` code use `add-error-code`.
-- **Never edit generated files.** `src/ml_cycle/generated/` is written by `tools/generators/codegen.py`; change the spec and regenerate. `assets/pipeline_config_intake_template.xlsx` and `tests/fixtures/invalid/config/` are generated too (`make intake-template`, `make fixtures`).
+- **Never edit generated files.** `src/ml_cycle/generated/` is written by `tools/generators/codegen.py`; change the spec and regenerate. `assets/pipeline_config_intake_template.xlsx` and `tests/fixtures/invalid/config/` are generated too (`make intake-template`, `make fixtures`). A hook (`.claude/hooks/protect_generated.py`) blocks file-tool edits to all three.
 - **Contracts are versioned (ADR-008).** Changing `pipeline_config.schema.json` or a decision table that constrains configuration needs a contract bump: major for breaking, minor for additive. The version is `project.config_version` in `tests/fixtures/valid/pipeline_config.yaml` and the header of the main specification. `make spec-diff` enforces it.
 - **Error codes are append-only.** Never renumber or reuse a code in `specs/behavior/matrices/error-policy.csv`.
 - **Package layout (ADR-004).** `core/` is pure logic with no I/O and never imports `adapters/` or plotting libraries; `adapters/` holds the CLI, filesystem and plotting; `shared/` is cross-cutting and never imports `adapters/`. `make architecture` checks this.
 - **Lists come from the specs.** Do not hand-copy a table that a spec CSV already holds (estimator registry, error policy, matrices); read it from `ml_cycle/generated/`.
+
+## Skills
+Project skills in `.claude/skills/`: `spec-change` (any behaviour change), `add-error-code`, `add-estimator`, `new-adr`, `add-plugin` (project plugins), `run-pipeline` (a real end-to-end run on synthetic data, about two minutes) and `intake-to-config` (Excel intake workbook to YAML).
 
 ## Commands
 `make` is not always installed (this Windows machine has none); every target is one Python command, so run the recipe from the [Makefile](Makefile) directly when `make` is missing.
