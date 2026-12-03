@@ -65,3 +65,5 @@ tmp/
 htmlcov/
 .hypothesis/
 .claude/.stop-gates-pass
+.acceptance-selection.txt
+mutants/

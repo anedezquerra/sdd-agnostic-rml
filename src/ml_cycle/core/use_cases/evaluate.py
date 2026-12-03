@@ -235,7 +235,7 @@ class Evaluator:
                       "(its trees model the distribution parameters)")
         elif kind in self.sklearn_trees:
             try:
-                import shap  # type: ignore[import-not-found]
+                import shap  # type: ignore[import-not-found, unused-ignore]  # shap is optional
             except ImportError:
                 reason = f"the champion {champion.name} ({kind}) needs the optional shap package, which is not installed"
             else:

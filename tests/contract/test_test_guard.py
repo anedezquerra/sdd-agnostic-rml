@@ -27,6 +27,7 @@ BASE = {
         '[tool.pytest.ini_options]\naddopts = ["--strict-markers"]\n'
         "[tool.coverage.report]\nfail_under = 75\n"
         '[tool.ruff.lint]\nselect = ["E4", "F", "B"]\nignore = ["ISC003"]\n'
+        "[tool.mypy]\nstrict = true\n"
         '[[tool.importlinter.contracts]]\nname = "core never imports adapters"\n'
     ),
     "tools/validators/validate_specs.py": (
@@ -66,6 +67,13 @@ def test_adding_tests_is_not_a_weakening():
     assert guard.weakenings(FakeTree(BASE), FakeTree(head)) == []
 
 
+def test_moving_a_ci_step_to_another_workflow_is_not_a_weakening():
+    head = dict(BASE)
+    head[".github/workflows/sdd-ci.yml"] = "steps:\n  - run: make lint\n"
+    head[".github/workflows/nightly.yml"] = "steps:\n  - run: make coverage\n"
+    assert guard.weakenings(FakeTree(BASE), FakeTree(head)) == []
+
+
 @pytest.mark.parametrize(("path", "old", "new", "expected"), [
     ("tests/unit/test_a.py", "def test_two():\n    assert 3\n", "", "test function removed: test_two"),
     ("tests/unit/test_a.py", "    assert 2\n", "", "assert statements under tests/ dropped"),
@@ -76,6 +84,7 @@ def test_adding_tests_is_not_a_weakening():
     ("specs/behavior/features/a.feature", "  Scenario: Plain", "  @wip\n  Scenario: Plain", "@skip/@wip tags"),
     ("pyproject.toml", "fail_under = 75", "fail_under = 60", "coverage floor lowered from 75 to 60"),
     ("pyproject.toml", '["--strict-markers"]', "[]", "--strict-markers removed"),
+    ("pyproject.toml", "strict = true", "strict = false", "mypy strict mode turned off"),
     ("pyproject.toml", '"E4", "F", "B"', '"E4", "F"', "ruff rule family removed: B"),
     ("pyproject.toml", '["ISC003"]', '["ISC003", "B006"]', "ruff ignore added: B006"),
     ("pyproject.toml", "core never imports adapters", "", "import-linter contract removed"),

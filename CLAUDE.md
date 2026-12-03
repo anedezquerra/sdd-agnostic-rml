@@ -27,8 +27,11 @@ Project skills in `.claude/skills/`: `spec-change` (any behaviour change), `add-
 | `make spec-diff` | `python tools/validators/spec_diff.py --base origin/main` | after a schema change |
 | `make codegen` | `python tools/generators/codegen.py` | after changing schemas or matrices; commit the output |
 | `make lint` / `typecheck` / `architecture` | ruff / mypy / import-linter | before every commit |
-| `make coverage` | unit, integration and contract suites, floor 75% | before every commit (about 10 minutes) |
-| `make test-acceptance` | Gherkin scenarios, `-n auto` | about 5 hours locally: run the affected feature's scenarios with `-k`, leave the full run to CI |
+| `make coverage` | unit, integration, contract and security suites, floor 75% | before every commit (about 10 minutes) |
+| `make test-acceptance-affected` | the acceptance scenarios a change can affect (what pull requests run) | before pushing a change to `src/` or `specs/behavior/` |
+| `make test-acceptance` | every Gherkin scenario, `-n auto` | about 5 hours locally; runs nightly in CI |
+| `make test-guard` | fails when tests or gates are weaker than on `origin/main` | before every commit (the Stop hook runs it too) |
+| `make mutation MODULE=<name>.` | mutmut on one `core/domain` module | after changing that module's logic; weekly in CI |
 
 Install with `pip install -c constraints.txt -e ".[dev]"`. After changing dependencies in `pyproject.toml`, run `make lock` and commit `constraints.txt`.
 

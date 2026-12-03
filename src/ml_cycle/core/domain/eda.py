@@ -77,7 +77,7 @@ def composite_outliers(x: np.ndarray, outlier_cfg: dict[str, Any]) -> np.ndarray
     """Rows whose composite score reaches ``combined_score_cutoff``."""
     score = composite_scores(x, outlier_cfg)
     cutoff = float(outlier_cfg.get("combined_score_cutoff", 0.5))
-    return np.nan_to_num(score, nan=-1.0) >= cutoff - SCORE_TOLERANCE
+    return np.asarray(np.nan_to_num(score, nan=-1.0) >= cutoff - SCORE_TOLERANCE, dtype=bool)
 
 
 # ---------------------------------------------------------------------- FR-EDA-03

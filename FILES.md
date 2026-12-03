@@ -64,8 +64,8 @@ tools/validators/validate_specs.py + tests/contract/  ──► check that all o
 * **Purpose:** Python project metadata (`sdd-ml-regression` 2.6.0, Python ≥ 3.11), build system and tool configuration.
 * **Defines:**
   * Runtime dependencies the specification requires, with lower bounds and the requirement each one serves (pyarrow for Parquet, scikit-learn ≥ 1.4 for `TargetEncoder`, ruamel.yaml for YAML 1.2, defusedxml for safe `.xlsx`, …).
-  * `dev` extras: pytest, pytest-bdd, pytest-xdist, jsonschema, gherkin-official, datamodel-code-generator, ruff (`>=0.15,<0.18`), mypy, import-linter, pip-audit, pre-commit, pytest-cov, uv (resolves the lock file), hypothesis (property tests).
-  * setuptools package discovery under `src/`; pytest test paths `tests/` and import paths `src/` and `tests/fixtures/generators/` (so tests import `synthetic` without editing `sys.path`); ruff line length 100 with `src/ml_cycle/generated` excluded and its rule set pinned (pyflakes, basic pycodestyle errors, import order, bugbear, comprehensions, pyupgrade, performance, implicit string concatenation, unused `noqa`; `ISC003` and `PERF401` ignored) so a new ruff release cannot change the gate; pytest runs with `--strict-markers`; import-linter contracts for ADR-004; coverage measures `ml_cycle` with branches (generated code omitted) and fails under 75%; mypy checks `src/ml_cycle` (generated code excluded, untyped scientific libraries ignored).
+  * `dev` extras: pytest, pytest-bdd, pytest-xdist, jsonschema, gherkin-official, datamodel-code-generator, ruff (`>=0.15,<0.18`), mypy, import-linter, pip-audit, pre-commit, pytest-cov, uv (resolves the lock file), hypothesis (property tests), mutmut (mutation testing, configured under `[tool.mutmut]`).
+  * setuptools package discovery under `src/`; pytest test paths `tests/` and import paths `src/` and `tests/fixtures/generators/` (so tests import `synthetic` without editing `sys.path`); ruff line length 100 with `src/ml_cycle/generated` excluded and its rule set pinned (pyflakes, basic pycodestyle errors, import order, bugbear, comprehensions, pyupgrade, performance, implicit string concatenation, unused `noqa`; `ISC003` and `PERF401` ignored) so a new ruff release cannot change the gate; pytest runs with `--strict-markers`; import-linter contracts for ADR-004; coverage measures `ml_cycle` with branches (generated code omitted) and fails under 75%; mypy runs in strict mode and checks `src/ml_cycle` (generated code excluded, untyped scientific libraries ignored).
 * **Note:** Versions here are lower bounds; the exact versions live in [constraints.txt](constraints.txt).
 * **Authority:** Source of truth for packaging and tool settings.
 
@@ -75,7 +75,7 @@ tools/validators/validate_specs.py + tests/contract/  ──► check that all o
 * **Authority:** Generated from `pyproject.toml`.
 
 ### [Makefile](Makefile)
-* **Purpose:** The task runner behind the workflow: `help`, `install`, `lock`, `coverage`, `test-guard`, `fixtures`, `intake-template`, `lint`, `typecheck`, `audit`, `spec-lint`, `spec-diff`, `codegen`, `verify-drift`, `test-unit`, `test-integration`, `test-contract`, `test-acceptance`, `test-all`, `docs-build`.
+* **Purpose:** The task runner behind the workflow: `help`, `install`, `lock`, `coverage`, `test-guard`, `test-security`, `test-acceptance-affected`, `mutation`, `fixtures`, `intake-template`, `lint`, `typecheck`, `audit`, `spec-lint`, `spec-diff`, `codegen`, `verify-drift`, `test-unit`, `test-integration`, `test-contract`, `test-acceptance`, `test-all`, `docs-build`.
 * **What is real today:**
   * `spec-lint` runs [tools/validators/validate_specs.py](tools/validators/validate_specs.py).
   * `spec-diff` runs [tools/validators/spec_diff.py](tools/validators/spec_diff.py) against `BASE_REF` (default `origin/main`) and skips when that ref does not exist.
@@ -163,8 +163,20 @@ tools/validators/validate_specs.py + tests/contract/  ──► check that all o
 * **Authority:** Governance.
 
 ### [.github/workflows/sdd-ci.yml](.github/workflows/sdd-ci.yml)
-* **Purpose:** CI on pushes and pull requests to `main`. Job 1 lints specs, checks contract version bumps against the base branch (full git history is fetched for this) and verifies zero code-generation drift; job 2 runs ruff, mypy, import-linter and pip-audit; job 3 runs unit, integration and contract tests with the coverage floor (`make coverage`) on Python 3.11, 3.12 and 3.13; job 4 runs the acceptance suite on Python 3.11. Every job installs `.[dev]` at the versions in `constraints.txt`, with pip caching.
+* **Purpose:** CI on pushes and pull requests to `main`. Job 1 lints specs, checks contract version bumps against the base branch (full git history is fetched for this) and verifies zero code-generation drift; job 2 runs ruff, mypy (strict), import-linter and pip-audit; job 3 runs unit, integration, contract and security tests with the coverage floor (`make coverage`) on Python 3.11, 3.12 and 3.13; job 4 runs the acceptance scenarios the change can affect (`make test-acceptance-affected`, selected by [tools/ci/affected_acceptance.py](tools/ci/affected_acceptance.py)) on Python 3.11. The full acceptance suite runs nightly. Every job installs `.[dev]` at the versions in `constraints.txt`, with pip caching.
 * **Relations:** Calls the [Makefile](Makefile) targets, so it is exactly as strict as those targets.
+* **Authority:** Governance.
+
+### [.github/workflows/acceptance-nightly.yml](.github/workflows/acceptance-nightly.yml)
+* **Purpose:** The full acceptance suite (every scenario) at 03:00 UTC on `main` and on demand; a failure opens an issue, or comments on the open one.
+* **Authority:** Governance.
+
+### [.github/workflows/mutation.yml](.github/workflows/mutation.yml)
+* **Purpose:** Weekly (and on-demand) mutation testing of `src/ml_cycle/core/domain` with mutmut, one job per module against the unit and contract tests; surviving mutants go to the job summary and an artifact. Report-only until a baseline score is agreed.
+* **Authority:** Governance.
+
+### [.github/workflows/skill-evals.yml](.github/workflows/skill-evals.yml)
+* **Purpose:** Manually started agent evals of the Claude Code skills ([tests/ai-evals/skill_evals.py](tests/ai-evals/skill_evals.py)); installs Claude Code and needs the `ANTHROPIC_API_KEY` repository secret.
 * **Authority:** Governance.
 
 ### [.github/workflows/test-guard.yml](.github/workflows/test-guard.yml)
@@ -585,6 +597,14 @@ Generated by [tools/generators/make_invalid_fixtures.py](tools/generators/make_i
 * **Relations:** `feature-plugin.md`, `custom-metric-plugin.md`.
 * **Authority:** Derived.
 
+### [tests/contract/test_affected_acceptance.py](tests/contract/test_affected_acceptance.py)
+* **Purpose:** The acceptance selector: every bound scenario has a stage set; shared ground selects everything and documentation nothing; a feature file selects only its scenarios; an engine module selects every scenario running a stage that imports it; predict and evaluate scenarios count the training stages.
+* **Authority:** Governance.
+
+### [tests/contract/test_skills.py](tests/contract/test_skills.py)
+* **Purpose:** Keeps the Claude Code skills accurate: frontmatter and the CLAUDE.md skill list, and every path, `make` target, error code, CLI flag, identifier, quoted scenario and cited commit a skill names must exist; every agent-eval case uses an existing skill.
+* **Authority:** Governance.
+
 ### [tests/contract/test_test_guard.py](tests/contract/test_test_guard.py)
 * **Purpose:** Feeds the test guard each kind of weakening (and an unchanged or extended tree) and checks that exactly the weakenings are reported.
 * **Authority:** Governance.
@@ -652,6 +672,11 @@ Generated by [tools/generators/make_invalid_fixtures.py](tools/generators/make_i
 ---
 
 ## 5. `tools/` — automation
+
+### [tools/ci/affected_acceptance.py](tools/ci/affected_acceptance.py)
+* **Purpose:** Selects the acceptance scenarios a change can affect, for pull requests (`make test-acceptance-affected`): a changed feature file or binding module selects its scenarios; a changed engine module selects the scenarios that run a stage whose import closure (the import-linter graph) contains it, the CLI and configuration loader counting for every stage; shared ground (harness, steps, fixtures, dependencies, schemas, decision tables, generated files, the CI workflow, this selector) selects all; documentation selects none. The stages a scenario runs come from its steps.
+* **Relations:** Tested by `tests/contract/test_affected_acceptance.py`; the nightly workflow runs every scenario.
+* **Authority:** Governance.
 
 ### [tools/validators/validate_specs.py](tools/validators/validate_specs.py)
 * **Purpose:** The specification linter behind `make spec-lint`. Seventeen checks:
@@ -773,6 +798,16 @@ Copies of the machine-readable specification the engine reads at runtime, plus t
 * **Relations:** Generated by [tools/generators/make_intake_template.py](tools/generators/make_intake_template.py); checked by [tests/contract/test_intake_template.py](tests/contract/test_intake_template.py). Converted to YAML (and prefilled from YAML) by [tools/scripts/intake_to_config.py](tools/scripts/intake_to_config.py). HITL overrides are out of scope (separate file, ADR-006).
 * **Authority:** Derived (regenerate, never edit).
 
+### [tests/security/test_threat_model.py](tests/security/test_threat_model.py)
+* **Purpose:** The threat model's Verification list as fast tests, one section per requirement: tampered and sidecar-less bundles never unpickled (SEC-01, with a canary proving no code ran), plugin paths and a symlink or junction escaping the root (SEC-02), `!!python/object` and duplicate keys (SEC-03), chart slugs that cannot leave the figures directory, including a Hypothesis property (SEC-04), environment secrets absent and never interpolated (SEC-05), URL schemes in path fields (SEC-06), `estimator: "os.system"` and registry import paths (SEC-07), Markdown and HTML injection with a Hypothesis property over the escaper (SEC-08), an XML-bomb and an external-entity `.xlsx` (SEC-09), edited embedded plugin source and disallowed plugin imports (SEC-10); a traceability test fails when a SEC requirement has no test.
+* **Relations:** `specs/behavior/features/security.feature` covers the same requirements end to end.
+* **Authority:** Derived.
+
+### [tests/ai-evals/skill_evals.py](tests/ai-evals/skill_evals.py)
+* **Purpose:** Agent evals for the skills: each case runs `claude -p` on a realistic task (add a warning code, write an ADR, register an estimator, convert an intake workbook) in a fresh worktree with the project's hooks active, then grades the result with deterministic checks (rows, fixtures, contract bump, links, spec-lint). `--dry-run` skips the agent and requires every check to fail on the untouched tree.
+* **Relations:** Run by `.github/workflows/skill-evals.yml`.
+* **Authority:** Governance.
+
 ## 8. Folders without files yet
 
-`src/ml_cycle/generated/{clients,mocks,servers,types}/`, `tests/{e2e,performance,security,ai-evals}/`, `infra/**`, `tools/linters/` and `docs/**` contain only `.gitkeep` placeholders. Their intended contents are described in [STRUCTURE.md](STRUCTURE.md).
+`src/ml_cycle/generated/{clients,mocks,servers,types}/`, `tests/{e2e,performance}/`, `infra/**`, `tools/linters/` and `docs/**` contain only `.gitkeep` placeholders. Their intended contents are described in [STRUCTURE.md](STRUCTURE.md).

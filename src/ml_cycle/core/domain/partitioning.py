@@ -79,7 +79,7 @@ def _split(frame: pd.DataFrame, fraction: float, cfg: dict[str, Any], notices: N
 
 
 def _target_name(cfg: dict[str, Any]) -> str:
-    return next(v["name"] for v in cfg["variables"] if v["dependency"] == "dependent")
+    return str(next(v["name"] for v in cfg["variables"] if v["dependency"] == "dependent"))
 
 
 def _assign_folds(frame: pd.DataFrame, cfg: dict[str, Any], notices: Notices) -> pd.Series:

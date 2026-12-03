@@ -10,10 +10,10 @@ Checked:
   * skip/xfail markers or `pytest.skip`/`xfail` calls (in code, not strings) or `@skip`/`@wip` feature tags are added;
   * the number of `assert` statements under tests/ drops;
   * Hypothesis `max_examples` values drop;
-  * the coverage floor (`fail_under`) drops, `--strict-markers` is removed, ruff rule families are removed
+  * the coverage floor (`fail_under`) drops, `--strict-markers` or mypy strict mode is removed, ruff rule families are removed
     or ignores added, import-linter contracts are removed;
   * a spec-lint check is removed, a code is added to ORACLE_GAPS or removed from CONFIG_ONLY_CODES;
-  * a `make` step is removed from the CI workflow.
+  * a `make` step disappears from the CI workflows (moving one between workflows is fine).
 
 Usage:
     python tools/validators/test_guard.py [--base origin/main]
@@ -36,7 +36,7 @@ SKIP_MARKERS = {"pytest.mark.skip", "pytest.mark.skipif", "pytest.mark.xfail", "
 SKIP_TAG_RE = re.compile(r"^\s*@(?:skip|wip)\b", re.M)  # feature-file tags
 MAX_EXAMPLES_RE = re.compile(r"max_examples\s*=\s*(\d+)")
 SCENARIO_RE = re.compile(r"^\s*Scenario(?: Outline)?:\s*(.+?)\s*$", re.M)
-WORKFLOW = ".github/workflows/sdd-ci.yml"
+WORKFLOWS = ".github/workflows/*.yml"  # a make step moved between workflows is not a removal
 VALIDATOR = "tools/validators/validate_specs.py"
 
 
@@ -128,8 +128,9 @@ def _gates(tree: Tree) -> dict[str, object]:
     lint = tool.get("ruff", {}).get("lint", {})
     validator = tree.read(VALIDATOR) or ""
     checks = set(re.findall(r'^\s+"([a-z-]+)":\s*check_\w+,', validator, re.M))
-    workflow = tree.read(WORKFLOW) or ""
+    workflow = "\n".join(tree.read(p) or "" for p in tree.files(WORKFLOWS))
     return {
+        "mypy_strict": bool(tool.get("mypy", {}).get("strict")),
         "fail_under": tool.get("coverage", {}).get("report", {}).get("fail_under", 0),
         "strict_markers": "--strict-markers" in tool.get("pytest", {}).get("ini_options", {}).get("addopts", []),
         "ruff_select": set(lint.get("select", [])),
@@ -167,6 +168,8 @@ def weakenings(base: Tree, head: Tree) -> list[str]:
         problems.append(f"coverage floor lowered from {b['fail_under']} to {h['fail_under']}")
     if b["strict_markers"] and not h["strict_markers"]:
         problems.append("pytest --strict-markers removed")
+    if b["mypy_strict"] and not h["mypy_strict"]:
+        problems.append("mypy strict mode turned off")
     for key, label in (("ruff_select", "ruff rule family removed"), ("contracts", "import-linter contract removed"),
                        ("checks", "spec-lint check removed"), ("config_only", "removed from CONFIG_ONLY_CODES")):
         problems += [f"{label}: {x}" for x in sorted(b[key] - h[key])]  # type: ignore[operator]

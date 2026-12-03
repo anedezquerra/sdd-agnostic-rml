@@ -36,6 +36,7 @@ dev = [
     "pytest-bdd>=7.0.0",
     "pytest-xdist>=3.5",
     "hypothesis>=6.100",  # property tests for the leakage and partition rules (tests/unit/test_properties_*.py)
+    "mutmut>=3.10",  # mutation testing of core/domain (make mutation, weekly workflow mutation.yml)
     "jsonschema>=4.21.0",
     "gherkin-official>=29.0",
     "datamodel-code-generator>=0.25",
@@ -85,10 +86,21 @@ ignore = ["ISC003", "PERF401"]
 
 [tool.mypy]
 python_version = "3.11"
+strict = true  # every function typed, no implicit Any returns, no unused ignores
 files = ["src/ml_cycle"]
 exclude = ["src/ml_cycle/generated/"]
 # Scientific dependencies ship no type information; type-check the engine's own code only.
 ignore_missing_imports = true
+
+[tool.mutmut]
+# Mutation testing of the pure domain logic (`make mutation`; weekly in .github/workflows/mutation.yml).
+# The whole package is copied so imports work; only core/domain is mutated, and only lines the tests cover.
+source_paths = ["src"]
+only_mutate = ["src/ml_cycle/core/domain/*"]
+also_copy = ["specs/"]
+# Unit tests only: they are self-contained, while the contract tests also need tools/ and git metadata.
+pytest_add_cli_args_test_selection = ["tests/unit/"]
+mutate_only_covered_lines = true
 
 [tool.importlinter]
 # Architecture rules from ADR-004, checked by `make architecture` (lint-imports).

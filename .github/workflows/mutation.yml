@@ -1,0 +1,58 @@
+name: Mutation Testing
+
+# Mutation testing of the pure domain logic (src/ml_cycle/core/domain) with mutmut, configured in
+# pyproject.toml ([tool.mutmut]): each module is mutated in its own job against the unit and contract
+# tests, and the surviving mutants are reported in the job summary and as an artifact. A survivor is a
+# change to the code that no test notices: add a test that kills it, or explain why it is equivalent.
+# Weekly and on demand; report-only until a baseline score is agreed, then add a floor here.
+
+on:
+  schedule:
+    - cron: "0 4 * * 0" # Sundays 04:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    name: Mutation (core/domain/${{ matrix.module }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [charts, config_rules, eda, estimators, evaluation, features, ingestion, metrics, partitioning,
+                 preprocessing, profiles, selection]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            constraints.txt
+      - name: Install dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -c constraints.txt -e ".[dev]"
+      - name: Mutate core/domain/${{ matrix.module }}
+        run: make mutation MODULE=${{ matrix.module }}.
+      - name: Report surviving mutants
+        if: always()
+        run: |
+          {
+            echo "## core/domain/${{ matrix.module }}"
+            echo '```'
+            cat mutants/mutmut-cicd-stats.json 2>/dev/null || echo "no stats"
+            echo
+            python -m mutmut results 2>/dev/null | head -100 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutmut-${{ matrix.module }}
+          path: mutants/mutmut-cicd-stats.json
+          if-no-files-found: ignore
