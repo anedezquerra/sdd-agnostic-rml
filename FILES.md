@@ -732,7 +732,7 @@ The engine implements every stage: `validate` (CLI and exit codes, configuration
 * **Relations:** FR-CLI-01…03, FR-RUN-01…05.
 
 ### [src/ml_cycle/adapters/outbound/files.py](src/ml_cycle/adapters/outbound/files.py)
-* **Purpose:** SHA-256 hashing, atomic writes for bytes and Parquet (temporary file plus rename), and dataset reading for csv, parquet and xlsx that keeps raw text and duplicate headers intact; `.xlsx` files expanding more than 20× are rejected (SEC-09).
+* **Purpose:** SHA-256 hashing, atomic writes for bytes and Parquet (temporary file plus rename) that refuse a path resolving outside its configured directory, symlinks followed (`E-IO-001`, SEC-04; every caller names its directory), and dataset reading for csv, parquet and xlsx that keeps raw text and duplicate headers intact; `.xlsx` files expanding more than 20× are rejected (SEC-09).
 * **Relations:** NFR-OPS-01, FR-ING-01.
 
 ### [src/ml_cycle/adapters/outbound/ngboost_regressor.py](src/ml_cycle/adapters/outbound/ngboost_regressor.py)

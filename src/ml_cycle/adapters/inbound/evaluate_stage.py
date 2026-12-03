@@ -73,10 +73,11 @@ def run_evaluate_stage(loaded: LoadedConfig, manifest: dict[str, Any], entry: di
     for title, slug in renderer.DIAGNOSTICS.items():
         path = loaded.paths["figures_dir"] / f"{run_id}-{slug}.{layout.get('format', 'png')}"
         data = renderer.render_diagnostic(slug, champion_rows, layout)
-        entry["artifacts"].append({"kind": "figure", "path": str(path), "sha256": atomic_write_bytes(path, data)})
+        entry["artifacts"].append({"kind": "figure", "path": str(path), "sha256": atomic_write_bytes(path, data, directory=loaded.paths["figures_dir"])})
         figures[title] = path
     report = evaluation_report(loaded, manifest, cfg, result, notices, figures)
-    writer.write_text("evaluation_report", loaded.paths["reports_dir"] / f"{run_id}-evaluation-report.md", report)
+    writer.write_text("evaluation_report", loaded.paths["reports_dir"] / f"{run_id}-evaluation-report.md", report,
+                      directory=loaded.paths["reports_dir"])
     return result
 
 

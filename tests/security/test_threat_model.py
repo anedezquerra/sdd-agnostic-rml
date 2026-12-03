@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import joblib
+import pandas as pd
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -26,7 +27,12 @@ from openpyxl import Workbook
 from ruamel.yaml import YAML
 
 from ml_cycle.adapters.outbound.bundles import BUNDLE_SCHEMA_VERSION, load_bundle
-from ml_cycle.adapters.outbound.files import XLSX_MAX_EXPANSION, read_dataset
+from ml_cycle.adapters.outbound.files import (
+    XLSX_MAX_EXPANSION,
+    atomic_write_bytes,
+    atomic_write_parquet,
+    read_dataset,
+)
 from ml_cycle.adapters.outbound.plugins import register_source
 from ml_cycle.adapters.outbound.reports import escape
 from ml_cycle.adapters.outbound.run_store import environment_snapshot
@@ -159,6 +165,43 @@ def test_sec04_chart_slugs_from_column_names_cannot_escape_the_figures_dir(names
 def test_sec04_the_threat_model_example_column_is_neutralised() -> None:
     slug = slugify("hist_kde", ["../../x"])
     assert "/" not in slug and "\\" not in slug and ".." not in slug
+
+
+@pytest.mark.parametrize("name", ["../escape.txt", "sub/../../escape.txt", "run-../../../escape.txt"])
+def test_sec04_a_write_outside_its_configured_directory_is_refused(tmp_path: Path, name: str) -> None:
+    figures = tmp_path / "artifacts/figures"
+    figures.mkdir(parents=True)
+    with pytest.raises(PipelineError) as excinfo:
+        atomic_write_bytes(figures / name, b"payload", directory=figures)
+    assert _code(excinfo) == "E-IO-001"
+    assert not list(tmp_path.rglob("escape.txt")), "a file was written outside the figures directory"
+
+
+def test_sec04_a_symlink_inside_the_directory_cannot_redirect_a_write(tmp_path: Path) -> None:
+    reports, outside = tmp_path / "artifacts/reports", tmp_path / "outside"
+    reports.mkdir(parents=True)
+    outside.mkdir()
+    _link_dir(reports / "link", outside)
+    with pytest.raises(PipelineError) as excinfo:
+        atomic_write_bytes(reports / "link" / "report.md", b"payload", directory=reports)
+    assert _code(excinfo) == "E-IO-001"
+    assert not list(outside.iterdir()), "the write followed a symlink out of the reports directory"
+
+
+def test_sec04_parquet_artifacts_are_contained_too(tmp_path: Path) -> None:
+    temp = tmp_path / "artifacts/temp"
+    temp.mkdir(parents=True)
+    with pytest.raises(PipelineError) as excinfo:
+        atomic_write_parquet(temp / "../escape.parquet", pd.DataFrame({"a": [1]}), directory=temp)
+    assert _code(excinfo) == "E-IO-001"
+    assert not (tmp_path / "artifacts/escape.parquet").exists()
+
+
+def test_sec04_writes_inside_the_directory_succeed(tmp_path: Path) -> None:
+    models = tmp_path / "artifacts/models"
+    digest = atomic_write_bytes(models / "2026-01-01-000000-ridge.pkl", b"bundle", directory=models)
+    assert (models / "2026-01-01-000000-ridge.pkl").read_bytes() == b"bundle"
+    assert digest == hashlib.sha256(b"bundle").hexdigest()
 
 
 # SEC-05 secret-free artifacts -------------------------------------------------------------------------

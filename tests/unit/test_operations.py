@@ -47,6 +47,6 @@ def test_atomic_write_removes_temporary_files_a_killed_writer_left(tmp_path: Pat
     other = tmp_path / ".run-model.pkl.sha256.tmp-99999"  # another target's leftover is not touched
     stale.write_bytes(b"half")
     other.write_bytes(b"half")
-    atomic_write_bytes(target, b"complete")
+    atomic_write_bytes(target, b"complete", directory=tmp_path)
     assert target.read_bytes() == b"complete"
     assert not stale.exists() and other.exists()

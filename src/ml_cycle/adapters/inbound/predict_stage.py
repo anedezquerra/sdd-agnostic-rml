@@ -81,7 +81,8 @@ def run_predict_stage(loaded: LoadedConfig, manifest: dict[str, Any], entry: dic
         "notices": [c for c in codes if c.startswith("I-")],
     }
     path = loaded.paths["logs_dir"] / f"{run_id}-inference-audit.json"
-    digest = atomic_write_bytes(path, (json.dumps(audit, indent=2) + "\n").encode("utf-8"))
+    digest = atomic_write_bytes(path, (json.dumps(audit, indent=2) + "\n").encode("utf-8"),
+                                directory=loaded.paths["logs_dir"])
     entry["artifacts"].append({"kind": "inference_audit", "path": str(path), "sha256": digest})
     log.event("INFO", "rows scored", run_id=run_id, stage="predict",
               context={"rows_in": audit["rows_in"], "rows_scored": audit["rows_scored"],

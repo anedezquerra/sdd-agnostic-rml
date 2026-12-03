@@ -64,7 +64,7 @@ def run_eda_stage(loaded: LoadedConfig, manifest: dict[str, Any], entry: dict[st
                         f"{layout.get('max_plot_rows', 50000):,}; rendered as {plan.rendering}", **context)
         path = figures_dir / f"{run_id}-{plan.slug}.{layout.get('format', 'png')}"
         data = renderer.render(plan, result.frame, layout, method)
-        entry["artifacts"].append({"kind": "figure", "path": str(path), "sha256": atomic_write_bytes(path, data)})
+        entry["artifacts"].append({"kind": "figure", "path": str(path), "sha256": atomic_write_bytes(path, data, directory=figures_dir)})
         figures[plan.slug] = path
         log.event("INFO", "chart rendered", run_id=run_id, stage="eda", context={
             **context, "file": path.name, "rendering": plan.rendering, "categories": plan.categories,
@@ -75,7 +75,8 @@ def run_eda_stage(loaded: LoadedConfig, manifest: dict[str, Any], entry: dict[st
     if "val_split" not in frames:  # under CV the train partition holds every Train+Val row, with its fold numbers
         partitions[0] = "Train+Val (cross-validation folds)"
     report = eda_report(loaded, manifest, result, notices, quality, partitions, figures)
-    writer.write_text("eda_report", loaded.paths["reports_dir"] / f"{run_id}-eda-report.md", report)
+    writer.write_text("eda_report", loaded.paths["reports_dir"] / f"{run_id}-eda-report.md", report,
+                      directory=loaded.paths["reports_dir"])
     return result
 
 

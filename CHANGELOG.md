@@ -6,11 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Specifications (`specs/`)
+- SEC-04 (threat model): a path that resolves outside its configured directory is `E-IO-001` and nothing is written. `error-policy.csv`: `E-IO-001` also covers an artifact path outside its directory, is detected in any stage and cites SEC-04.
 - `features/README.md`: the tag table lists `@NFR-<area>` and the topic tags, and every tag must match it (checked).
 - ADR-004: `make architecture` enforces the package-layout rules.
 - New decision table `specs/behavior/matrices/deprecated-keys.csv` (deprecated key path, replacement and the major version that removes it), copied into the engine by `make codegen`. ADR-008 §4 now names it. The table is empty: the current contract deprecates no key.
 
 ### Implementation (`src/ml_cycle/`)
+- Every artifact write is checked against its configured directory (SEC-04): `atomic_write_bytes` and `atomic_write_parquet` take the directory as a required argument and refuse, with `E-IO-001` and nothing written, a path that resolves outside it, following symlinks. Reports, figures, model bundles and sidecars, Parquet files, manifests and the inference audit all name their directory; strict mypy makes a missing one a type error.
 - Estimator-library lists come from `estimator-registry.csv` instead of hand-kept copies: the run manifest's tracked packages and the predict stage's library-version check (`W-PRD-006`) cover every registry library, and SHAP's tree explainer is used for the registry's tree-based scikit-learn estimators. The leakage audit lists every `I-LEAK-*` and `W-LEAK-*` code of `error-policy.csv`. EDA reuses the feature kinds of preprocessing (without `datetime`). No behaviour change: every derived list equals the one it replaces.
 - The configuration loader reads its deprecation table from the generated `deprecated-keys.csv` and its output-directory keys from the configuration schema (`paths.output_root` and every `paths.*_dir`), instead of hard-coded copies. The train use case reuses the acquisition-time order from `config_rules`. No behaviour change.
 - A key-function type error in `config_rules.py` is fixed so the package passes mypy.

@@ -29,13 +29,27 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def atomic_write_bytes(path: Path, data: bytes) -> str:
+def contained(path: Path, directory: Path) -> None:
+    """Refuse a path that resolves outside its configured directory, following symlinks (SEC-04).
+
+    Raises:
+        PipelineError: E-IO-001, before anything is created or written.
+    """
+    target, root = path.resolve(), directory.resolve()
+    if not target.is_relative_to(root):
+        raise PipelineError.of("E-IO-001", f"artifact path {path} resolves outside its directory {directory}; "
+                               "nothing was written", path=str(path), directory=str(directory))
+
+
+def atomic_write_bytes(path: Path, data: bytes, *, directory: Path) -> str:
     """Write via a temporary file in the same directory, then rename over the target.
 
-    Temporary files that a killed process left for the same target are removed once the target is
-    complete, so retrying a stage leaves no debris (NFR-OPS-01). Returns the SHA-256 of the bytes
-    written, so callers never reopen the file to hash it.
+    ``directory`` is the configured directory the artifact belongs to; a path that resolves outside it
+    is refused before anything is written (SEC-04). Temporary files that a killed process left for the
+    same target are removed once the target is complete, so retrying a stage leaves no debris
+    (NFR-OPS-01). Returns the SHA-256 of the bytes written, so callers never reopen the file to hash it.
     """
+    contained(path, directory)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{TMP_PREFIX}{path.name}.tmp-{os.getpid()}")
     with tmp.open("wb") as fh:
@@ -48,18 +62,20 @@ def atomic_write_bytes(path: Path, data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def atomic_write_parquet(path: Path, frame: pd.DataFrame, metadata: dict[str, Any] | None = None) -> str:
-    """Serialize in memory and write atomically; returns the SHA-256 of the file.
+def atomic_write_parquet(path: Path, frame: pd.DataFrame, metadata: dict[str, Any] | None = None, *,
+                         directory: Path) -> str:
+    """Serialize in memory and write atomically inside ``directory``; returns the SHA-256 of the file.
 
     ``metadata`` values are added to the file's key-value metadata as JSON.
     """
+    contained(path, directory)
     buffer = io.BytesIO()
     table = pa.Table.from_pandas(frame, preserve_index=False)
     if metadata:
         extra = {k.encode(): json.dumps(v, sort_keys=True).encode() for k, v in metadata.items()}
         table = table.replace_schema_metadata({**(table.schema.metadata or {}), **extra})
     pq.write_table(table, buffer, compression="snappy")
-    return atomic_write_bytes(path, buffer.getvalue())
+    return atomic_write_bytes(path, buffer.getvalue(), directory=directory)
 
 
 def parquet_metadata(path: Path, key: str) -> Any:

@@ -22,7 +22,7 @@ E-CFG-019,error,validate,"A derived feature's inputs, input types, arity or para
 E-CFG-020,error,validate,A derived feature uses an input defined later in derived_features (including cycles),Exit 1; name feature and input,FR-FE-01
 W-CFG-001,warning,validate,tie_breaker_metric equals primary_metric,Continue; ties fall through to candidate order,FR-CFG-04
 W-CFG-002,warning,validate,The configuration uses a deprecated key,Continue; name the replacement and the version that removes it,FR-VER-02
-E-IO-001,error,validate,An output directory cannot be created or written,Exit 1; name the directory,FR-CFG-01
+E-IO-001,error,any,"An output directory cannot be created or written, or an artifact path resolves outside its configured directory",Exit 1; name the directory; nothing is written,FR-CFG-01 SEC-04
 E-LEAK-001,error,validate,independent variable with acquisition_time near_target and allow_near_target_in_training not true,Exit 1; no data is read,FR-ING-02
 E-LEAK-002,error,validate,A derived feature has the target or an after_target variable among its (direct or indirect) inputs,Exit 1; no data is read,FR-FE-03
 I-LEAK-001,info,validate,Non-dependent after_target variable stripped from X,Continue; list in Leakage Audit Warning of every report,FR-ING-02
