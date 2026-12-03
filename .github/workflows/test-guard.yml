@@ -1,0 +1,37 @@
+name: Test Guard
+
+# Fails a pull request that weakens the tests or the quality gates (tools/validators/test_guard.py):
+# removed tests or scenarios, new skips, fewer asserts, a lower coverage floor, removed lint rules,
+# spec-lint checks, import-linter contracts or CI steps. A justified weakening needs the maintainer's
+# `allow-test-weakening` label; the job then reports the weakenings without failing.
+# Runs again when labels change, so adding or removing the label updates the check.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  test-guard:
+    name: Test Guard (no weakened tests or gates)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the guard compares with the base branch
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compare tests and gates with the base branch
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+          APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'allow-test-weakening') }}
+        run: |
+          if [ "$APPROVED" = "true" ]; then
+            python tools/validators/test_guard.py --base "$BASE_REF" --report-only
+          else
+            python tools/validators/test_guard.py --base "$BASE_REF"
+          fi

@@ -63,3 +63,5 @@ tmp/
 .coverage
 .coverage.*
 htmlcov/
+.hypothesis/
+.claude/.stop-gates-pass

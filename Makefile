@@ -1,4 +1,4 @@
-.PHONY: help install lock coverage fixtures intake-template lint typecheck architecture audit spec-lint spec-diff codegen verify-drift test-unit test-integration test-contract test-acceptance test-all docs-build
+.PHONY: help install lock coverage test-guard fixtures intake-template lint typecheck architecture audit spec-lint spec-diff codegen verify-drift test-unit test-integration test-contract test-acceptance test-all docs-build
 
 PYTHON ?= python
 # Parallel pytest workers for the acceptance suite (pytest-xdist); each train scenario is a full train run.
@@ -30,6 +30,9 @@ architecture: ## Check the package-layout rules of ADR-004 with import-linter (c
 
 audit: ## Scan the project's resolved runtime dependencies for known vulnerabilities with pip-audit
 	$(PYTHON) -m pip_audit .
+
+test-guard: ## Fail when tests or quality gates are weaker than on BASE_REF (default origin/main)
+	$(PYTHON) tools/validators/test_guard.py --base $(BASE_REF)
 
 spec-lint: ## Check schemas, fixtures, decision tables, features, step catalogue, error codes, paths and traceability
 	$(PYTHON) tools/validators/validate_specs.py

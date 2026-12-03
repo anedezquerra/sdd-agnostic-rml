@@ -88,6 +88,8 @@ graphviz==0.21
     # via catboost
 grimp==3.20
     # via import-linter
+hypothesis==6.170.27
+    # via sdd-ml-regression (pyproject.toml)
 identify==2.6.20
     # via pre-commit
 idna==3.20
@@ -371,7 +373,9 @@ six==1.17.0
     #   catboost
     #   parse-type
 sortedcontainers==2.4.0
-    # via cyclonedx-python-lib
+    # via
+    #   cyclonedx-python-lib
+    #   hypothesis
 sqlalchemy==2.1.9
     # via
     #   alembic
