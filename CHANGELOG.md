@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A key-function type error in `config_rules.py` is fixed so the package passes mypy.
 
 ### Tooling
+- CI job 3 checks out the full history (`fetch-depth: 0`): `tests/contract/test_skills.py` checks that commits cited by skills exist, and the default depth-1 clone lacks them, so the job failed on every Python version.
 - Acceptance tests split: pull requests run only the scenarios a change can affect (`make test-acceptance-affected`, `tools/ci/affected_acceptance.py`, using each scenario's stages and the engine's import graph); the full suite runs nightly (`.github/workflows/acceptance-nightly.yml`) and opens an issue when it fails. The test guard counts `make` steps across all workflows, so moving the full run is not a weakening.
 - `tests/security/test_threat_model.py`: the threat model's verification list as fast tests for SEC-01 to SEC-10 (canaries prove hostile payloads never run), run in CI job 3 through `make coverage`; a traceability test fails when a requirement has no test.
 - Skill checks: `tests/contract/test_skills.py` fails when a skill names a missing file, make target, error code, CLI flag, identifier, scenario or commit; agent evals in `tests/ai-evals/skill_evals.py` (four cases, started by hand in `.github/workflows/skill-evals.yml`) grade what Claude does with a skill.
