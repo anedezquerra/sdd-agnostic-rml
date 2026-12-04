@@ -24,4 +24,4 @@ class NGBRegressor(RegressorMixin, ngboost.NGBRegressor):  # type: ignore[misc]
 
     def score(self, X: Any, y: Any, sample_weight: Any = None) -> float:
         """R² like every scikit-learn regressor (ngboost's own ``score`` is the negative log-likelihood)."""
-        return RegressorMixin.score(self, X, y, sample_weight=sample_weight)
+        return float(RegressorMixin.score(self, X, y, sample_weight=sample_weight))

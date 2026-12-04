@@ -67,6 +67,8 @@ jobs:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tests/contract/test_skills.py checks that commits cited by skills exist
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
@@ -82,11 +84,15 @@ jobs:
         run: make coverage
 
   acceptance:
+    # The scenarios this change can affect (tools/ci/affected_acceptance.py); every scenario runs nightly
+    # (acceptance-nightly.yml) and whenever shared ground (harness, fixtures, dependencies, schemas) changes.
     name: 4. Behavioral Acceptance Tests
     needs: fast-suites
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the selection compares with the base branch
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -98,5 +104,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -c constraints.txt -e ".[dev]"
-      - name: Run Behavioral Acceptance Tests
-        run: make test-acceptance
+      - name: Run the Affected Acceptance Scenarios
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: make test-acceptance-affected BASE_REF="$BASE"

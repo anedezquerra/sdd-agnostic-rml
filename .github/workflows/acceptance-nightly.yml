@@ -1,0 +1,48 @@
+name: Nightly Acceptance
+
+# The full acceptance suite (every scenario) once a night on main, and on demand. Pull requests run only
+# the scenarios their change can affect (tools/ci/affected_acceptance.py, job 4 of sdd-ci.yml); this run
+# catches anything that selection missed. A failure opens an issue (or comments on the open one).
+
+on:
+  schedule:
+    - cron: "0 3 * * *" # 03:00 UTC every day
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  acceptance:
+    name: Full Behavioral Acceptance Suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            constraints.txt
+      - name: Install dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -c constraints.txt -e ".[dev]"
+      - name: Run every acceptance scenario
+        run: make test-acceptance
+      - name: Report a failure as an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Nightly acceptance suite failed"
+          open=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "Failed again on ${GITHUB_SHA::7}: $RUN_URL"
+          else
+            gh issue create --title "$title" --body "The full acceptance suite failed on main at ${GITHUB_SHA::7}: $RUN_URL"
+          fi

@@ -74,7 +74,7 @@ def degradation_pct(test: float, selection: float, greater_is_better: bool) -> f
 
 def target_bin_edges(y_train_val: np.ndarray, n_bins: int) -> np.ndarray:
     """Quantile edges of the Train+Val target (the same edges the EDA target diagnostics use)."""
-    return np.quantile(np.asarray(y_train_val, dtype=float), np.linspace(0, 1, n_bins + 1))
+    return np.asarray(np.quantile(np.asarray(y_train_val, dtype=float), np.linspace(0, 1, n_bins + 1)), dtype=float)
 
 
 def assign_bins(y: np.ndarray, edges: np.ndarray) -> np.ndarray:

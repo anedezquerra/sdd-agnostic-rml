@@ -40,8 +40,8 @@ def _numbers(series: pd.Series) -> np.ndarray:
     """Present values as floats; datetimes as epoch seconds, as in ``training_profile``."""
     present = series.dropna()
     if isinstance(present.dtype, pd.DatetimeTZDtype) or pd.api.types.is_datetime64_any_dtype(present.dtype):
-        return pd.to_datetime(present, utc=True).astype("int64").to_numpy(dtype=float) / 1e9
-    return pd.to_numeric(present, errors="coerce").dropna().to_numpy(dtype=float)
+        return np.asarray(pd.to_datetime(present, utc=True).astype("int64").to_numpy(dtype=float) / 1e9, dtype=float)
+    return np.asarray(pd.to_numeric(present, errors="coerce").dropna().to_numpy(dtype=float), dtype=float)
 
 
 def _psi(actual: np.ndarray, expected: np.ndarray) -> float:

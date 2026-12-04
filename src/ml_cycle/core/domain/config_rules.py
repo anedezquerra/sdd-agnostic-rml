@@ -79,7 +79,10 @@ def config_semantics(cfg: dict[str, Any], base: Path, root: Path) -> list[str]:
         root: Directory containing ``specs/...``: the repository root, or ``ml_cycle/generated``.
     """
     out: list[str] = []
-    add = lambda code, msg: out.append(f"{code}: {msg}")  # noqa: E731
+
+    def add(code: str, msg: str) -> None:
+        out.append(f"{code}: {msg}")
+
     variables = cfg["variables"]
     by_name = {v["name"]: v for v in variables}
     names = [v["name"] for v in variables]
@@ -245,7 +248,10 @@ def config_semantics(cfg: dict[str, Any], base: Path, root: Path) -> list[str]:
 
 def _feature_engineering(cfg: dict[str, Any], base: Path, root: Path, variables: dict[str, Any]) -> list[str]:
     out: list[str] = []
-    add = lambda code, msg: out.append(f"{code}: {msg}")  # noqa: E731
+
+    def add(code: str, msg: str) -> None:
+        out.append(f"{code}: {msg}")
+
     fe = cfg.get("feature_engineering") or {}
     derived = fe.get("derived_features", [])
     if not derived:

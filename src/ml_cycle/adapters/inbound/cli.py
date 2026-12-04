@@ -96,11 +96,11 @@ class _Writer:
 
     def write_frame(self, kind: str, name: str, frame: pd.DataFrame, metadata: dict[str, Any] | None = None) -> None:
         path = self.directory / f"{self.run_id}-{name}.parquet"
-        digest = atomic_write_parquet(path, frame, metadata)
+        digest = atomic_write_parquet(path, frame, metadata, directory=self.directory)
         self.entry.setdefault("artifacts", []).append({"kind": kind, "path": str(path), "sha256": digest})
 
-    def write_text(self, kind: str, path: Path, text: str) -> None:
-        digest = atomic_write_bytes(path, text.encode("utf-8"))
+    def write_text(self, kind: str, path: Path, text: str, *, directory: Path) -> None:
+        digest = atomic_write_bytes(path, text.encode("utf-8"), directory=directory)
         self.entry.setdefault("artifacts", []).append({"kind": kind, "path": str(path), "sha256": digest})
 
 

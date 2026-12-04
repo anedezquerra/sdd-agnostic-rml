@@ -1,4 +1,4 @@
-.PHONY: help install lock coverage fixtures intake-template lint typecheck architecture audit spec-lint spec-diff codegen verify-drift test-unit test-integration test-contract test-acceptance test-all docs-build
+.PHONY: help install lock coverage test-guard fixtures intake-template lint typecheck architecture audit spec-lint spec-diff codegen verify-drift test-unit test-integration test-contract test-security test-acceptance test-acceptance-affected test-all docs-build mutation
 
 PYTHON ?= python
 # Parallel pytest workers for the acceptance suite (pytest-xdist); each train scenario is a full train run.
@@ -31,6 +31,9 @@ architecture: ## Check the package-layout rules of ADR-004 with import-linter (c
 audit: ## Scan the project's resolved runtime dependencies for known vulnerabilities with pip-audit
 	$(PYTHON) -m pip_audit .
 
+test-guard: ## Fail when tests or quality gates are weaker than on BASE_REF (default origin/main)
+	$(PYTHON) tools/validators/test_guard.py --base $(BASE_REF)
+
 spec-lint: ## Check schemas, fixtures, decision tables, features, step catalogue, error codes, paths and traceability
 	$(PYTHON) tools/validators/validate_specs.py
 
@@ -57,10 +60,21 @@ test-contract: ## Verify specs, schemas and fixtures agree (tests/contract)
 test-acceptance: ## Execute Gherkin BDD scenarios from specs/behavior (tests/acceptance); PYTEST_WORKERS=auto
 	$(PYTHON) -m pytest tests/acceptance -q -n $(PYTEST_WORKERS)
 
-coverage: ## Run the unit, integration and contract suites with coverage; fails under the floor in pyproject.toml
-	$(PYTHON) -m pytest tests/unit tests/integration tests/contract -q --cov --cov-report=term-missing
+coverage: ## Run the unit, integration, contract and security suites with coverage; fails under the floor in pyproject.toml
+	$(PYTHON) -m pytest tests/unit tests/integration tests/contract tests/security -q --cov --cov-report=term-missing
 
-test-all: test-unit test-integration test-contract test-acceptance ## Execute all verification suites
+test-acceptance-affected: ## Run only the acceptance scenarios a change against BASE_REF can affect (pull requests; nightly runs them all)
+	$(PYTHON) tools/ci/affected_acceptance.py --base $(BASE_REF) --args-file .acceptance-selection.txt
+	@if [ -s .acceptance-selection.txt ]; then $(PYTHON) -m pytest -q -n $(PYTEST_WORKERS) @.acceptance-selection.txt; else echo "[acceptance] no scenario affected"; fi
+
+mutation: ## Mutation-test core/domain with mutmut (slow); MODULE=profiles limits it to one module
+	$(PYTHON) -c "from mutmut.__main__ import cli; cli()" run "ml_cycle.core.domain.$(MODULE)*"
+	$(PYTHON) -c "from mutmut.__main__ import cli; cli()" export-cicd-stats
+
+test-security: ## Run the threat-model security tests (tests/security)
+	$(PYTHON) -m pytest tests/security -q
+
+test-all: test-unit test-integration test-contract test-security test-acceptance ## Execute all verification suites
 
 docs-build: ## (not yet implemented) Render documentation into docs/rendered/
 	@echo "[DOCS] docs-build is not implemented yet."

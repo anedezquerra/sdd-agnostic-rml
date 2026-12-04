@@ -80,24 +80,25 @@ def run_train_stage(loaded: LoadedConfig, manifest: dict[str, Any], entry: dict[
     for model in result.persisted:
         bundle = _bundle(loaded, manifest, trainer, result, model, train_val, plugin_entries)
         path = loaded.paths["models_dir"] / f"{run_id}-{model.name}.pkl"
-        sha256 = _write_bundle(path, bundle)
+        sha256 = _write_bundle(path, bundle, loaded.paths["models_dir"])
         entry["artifacts"].append({"kind": "model_bundle", "path": str(path), "sha256": sha256, "role": model.role})
         link = Path(os.path.relpath(path, loaded.paths["reports_dir"])).as_posix()
         files.append((path.name, link, model.role, sha256))
     manifest["promotion"] = result.promotion
     report = training_report(loaded, manifest, result, notices, files)
-    writer.write_text("training_report", loaded.paths["reports_dir"] / f"{run_id}-training-report.md", report)
+    writer.write_text("training_report", loaded.paths["reports_dir"] / f"{run_id}-training-report.md", report,
+                      directory=loaded.paths["reports_dir"])
     return result
 
 
-def _write_bundle(path: Path, bundle: dict[str, Any]) -> str:
+def _write_bundle(path: Path, bundle: dict[str, Any], directory: Path) -> str:
     """Write the joblib bundle atomically, then its ``.sha256`` sidecar (SEC-01)."""
     buffer = io.BytesIO()
     joblib.dump(bundle, buffer)
     data = buffer.getvalue()
     sha256 = hashlib.sha256(data).hexdigest()
-    atomic_write_bytes(path, data)
-    atomic_write_bytes(path.with_name(path.name + ".sha256"), (sha256 + "\n").encode("ascii"))
+    atomic_write_bytes(path, data, directory=directory)
+    atomic_write_bytes(path.with_name(path.name + ".sha256"), (sha256 + "\n").encode("ascii"), directory=directory)
     return sha256
 
 

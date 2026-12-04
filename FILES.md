@@ -64,8 +64,8 @@ tools/validators/validate_specs.py + tests/contract/  ──► check that all o
 * **Purpose:** Python project metadata (`sdd-ml-regression` 2.6.0, Python ≥ 3.11), build system and tool configuration.
 * **Defines:**
   * Runtime dependencies the specification requires, with lower bounds and the requirement each one serves (pyarrow for Parquet, scikit-learn ≥ 1.4 for `TargetEncoder`, ruamel.yaml for YAML 1.2, defusedxml for safe `.xlsx`, …).
-  * `dev` extras: pytest, pytest-bdd, pytest-xdist, jsonschema, gherkin-official, datamodel-code-generator, ruff (`>=0.15,<0.18`), mypy, import-linter, pip-audit, pre-commit, pytest-cov, uv (resolves the lock file).
-  * setuptools package discovery under `src/`; pytest test paths `tests/` and import paths `src/` and `tests/fixtures/generators/` (so tests import `synthetic` without editing `sys.path`); ruff line length 100 with `src/ml_cycle/generated` excluded and its rule set pinned (pyflakes, basic pycodestyle errors, import order, bugbear, comprehensions, pyupgrade, performance, implicit string concatenation, unused `noqa`; `ISC003` and `PERF401` ignored) so a new ruff release cannot change the gate; pytest runs with `--strict-markers`; import-linter contracts for ADR-004; coverage measures `ml_cycle` with branches (generated code omitted) and fails under 75%; mypy checks `src/ml_cycle` (generated code excluded, untyped scientific libraries ignored).
+  * `dev` extras: pytest, pytest-bdd, pytest-xdist, jsonschema, gherkin-official, datamodel-code-generator, ruff (`>=0.15,<0.18`), mypy, import-linter, pip-audit, pre-commit, pytest-cov, uv (resolves the lock file), hypothesis (property tests), mutmut (mutation testing, configured under `[tool.mutmut]`).
+  * setuptools package discovery under `src/`; pytest test paths `tests/` and import paths `src/` and `tests/fixtures/generators/` (so tests import `synthetic` without editing `sys.path`); ruff line length 100 with `src/ml_cycle/generated` excluded and its rule set pinned (pyflakes, basic pycodestyle errors, import order, bugbear, comprehensions, pyupgrade, performance, implicit string concatenation, unused `noqa`; `ISC003` and `PERF401` ignored) so a new ruff release cannot change the gate; pytest runs with `--strict-markers`; import-linter contracts for ADR-004; coverage measures `ml_cycle` with branches (generated code omitted) and fails under 75%; mypy runs in strict mode and checks `src/ml_cycle` (generated code excluded, untyped scientific libraries ignored).
 * **Note:** Versions here are lower bounds; the exact versions live in [constraints.txt](constraints.txt).
 * **Authority:** Source of truth for packaging and tool settings.
 
@@ -75,7 +75,7 @@ tools/validators/validate_specs.py + tests/contract/  ──► check that all o
 * **Authority:** Generated from `pyproject.toml`.
 
 ### [Makefile](Makefile)
-* **Purpose:** The task runner behind the workflow: `help`, `install`, `lock`, `coverage`, `fixtures`, `intake-template`, `lint`, `typecheck`, `audit`, `spec-lint`, `spec-diff`, `codegen`, `verify-drift`, `test-unit`, `test-integration`, `test-contract`, `test-acceptance`, `test-all`, `docs-build`.
+* **Purpose:** The task runner behind the workflow: `help`, `install`, `lock`, `coverage`, `test-guard`, `test-security`, `test-acceptance-affected`, `mutation`, `fixtures`, `intake-template`, `lint`, `typecheck`, `audit`, `spec-lint`, `spec-diff`, `codegen`, `verify-drift`, `test-unit`, `test-integration`, `test-contract`, `test-acceptance`, `test-all`, `docs-build`.
 * **What is real today:**
   * `spec-lint` runs [tools/validators/validate_specs.py](tools/validators/validate_specs.py).
   * `spec-diff` runs [tools/validators/spec_diff.py](tools/validators/spec_diff.py) against `BASE_REF` (default `origin/main`) and skips when that ref does not exist.
@@ -101,6 +101,58 @@ tools/validators/validate_specs.py + tests/contract/  ──► check that all o
 * **Note:** Ignores the pipeline's output folders at the repository root (`/artifacts/`, `/logs/`, `/data/`), anchored so `specs/data/` stays tracked. Still contains template entries for Node, Go, Rust and .NET that this Python project does not need.
 * **Authority:** Governance.
 
+### [CLAUDE.md](CLAUDE.md)
+* **Purpose:** Instructions Claude Code reads in every session here: the specs-first rule, files never edited by hand, contract versioning, error codes, the ADR-004 layout, the commands (with their direct Python form where `make` is missing), the test layout, and the branch and pull-request rules.
+* **Authority:** Governance (summarises CONTRIBUTING.md and the ADRs; they win on conflict).
+
+### [.claude/settings.json](.claude/settings.json)
+* **Purpose:** Claude Code project settings: commits and pull requests carry no AI attribution lines; permission rules deny force pushes, `--no-verify` and `filter-branch` and ask before any push, `reset --hard` or recursive delete; `PreToolUse` hooks run `.claude/hooks/guard_files.py` before every file edit and `.claude/hooks/guard_commands.py` before every shell command; a `Stop` hook runs `.claude/hooks/stop_gates.py`.
+* **Authority:** Governance.
+
+### [.claude/skills/spec-change/SKILL.md](.claude/skills/spec-change/SKILL.md)
+* **Purpose:** Claude Code skill for a behaviour change: find the affected specs, edit them, bump the contract per ADR-008, `spec-lint` and `spec-diff`, `codegen`, failing test, implementation in the right layer, verification, CHANGELOG and FILES.md, and the pull-request hand-over.
+* **Authority:** Governance.
+
+### [.claude/skills/add-error-code/SKILL.md](.claude/skills/add-error-code/SKILL.md)
+* **Purpose:** Claude Code skill for a new `E-`/`W-`/`I-` code: choosing the code, the `error-policy.csv` row, the specification text, the contract decision, the asserting scenario, the invalid fixture and oracle entry for configuration-only codes, and raising or recording it in the engine.
+* **Authority:** Governance.
+
+### [.claude/skills/add-estimator/SKILL.md](.claude/skills/add-estimator/SKILL.md)
+* **Purpose:** Claude Code skill for a new regressor: registry row and its columns, dependency and lock, contract bump, an adapter when the library is not fully scikit-learn compatible, SHAP handling in evaluate, and the training scenario row.
+* **Authority:** Governance.
+
+### [.claude/skills/new-adr/SKILL.md](.claude/skills/new-adr/SKILL.md)
+* **Purpose:** Claude Code skill for an Architecture Decision Record: when one is needed, the next number, the Status/Context/Decision/Consequences format, superseding, and the links from the specification, FILES.md and the CHANGELOG.
+* **Authority:** Governance.
+
+### [.claude/skills/add-plugin/SKILL.md](.claude/skills/add-plugin/SKILL.md)
+* **Purpose:** Claude Code skill for a project's custom metric or feature-transformer plugin: when a plugin is needed, the contract and security limits, the configuration declaration, the codes each check raises, and how to verify it.
+* **Authority:** Governance.
+
+### [.claude/skills/run-pipeline/SKILL.md](.claude/skills/run-pipeline/SKILL.md)
+* **Purpose:** Claude Code skill for a real end-to-end run in a scratch folder: the reference configuration, its plugins and the synthetic data, tuning off, `--stage all` then `--stage predict`, and where the manifests, reports, predictions and logs land.
+* **Authority:** Governance.
+
+### [.claude/skills/intake-to-config/SKILL.md](.claude/skills/intake-to-config/SKILL.md)
+* **Purpose:** Claude Code skill for converting a filled intake workbook into `pipeline_config.yaml` with `tools/scripts/intake_to_config.py`, explaining cell and rule errors, prefilling a workbook from YAML, and the data checks that follow.
+* **Authority:** Governance.
+
+### [.claude/hooks/guard_paths.py](.claude/hooks/guard_paths.py)
+* **Purpose:** The paths the hooks protect: generated files (refused, with the generator to run) and guardrail files (`tools/validators/`, `tests/contract/`, `.github/`, `.claude/`, `CLAUDE.md`, `pyproject.toml`, `Makefile`, `.pre-commit-config.yaml`; changes need the user's approval).
+* **Authority:** Governance.
+
+### [.claude/hooks/guard_files.py](.claude/hooks/guard_files.py)
+* **Purpose:** `PreToolUse` hook for Claude Code's file tools: denies edits to generated files and asks the user before any edit to a guardrail file. The generators themselves are unaffected.
+* **Authority:** Governance.
+
+### [.claude/hooks/guard_commands.py](.claude/hooks/guard_commands.py)
+* **Purpose:** `PreToolUse` hook for the Bash and PowerShell tools, reading the whole command (permission rules only match prefixes): denies force pushes, pushes to `main`, skipped git hooks, history rewrites and turning hooks off; asks before every other push, destructive git and file commands, and shell writes that touch a generated or guardrail file.
+* **Authority:** Governance.
+
+### [.claude/hooks/stop_gates.py](.claude/hooks/stop_gates.py)
+* **Purpose:** `Stop` hook: when files the gates cover changed against `origin/main`, runs ruff, spec-lint, import-linter and the test guard before Claude Code ends a turn, and blocks the stop with the failures so they are fixed or explained. Remembers a passing state in `.claude/.stop-gates-pass` (git-ignored) and never blocks twice in a row.
+* **Authority:** Governance.
+
 ---
 
 ## 2. `.github/` — repository governance and CI
@@ -111,8 +163,24 @@ tools/validators/validate_specs.py + tests/contract/  ──► check that all o
 * **Authority:** Governance.
 
 ### [.github/workflows/sdd-ci.yml](.github/workflows/sdd-ci.yml)
-* **Purpose:** CI on pushes and pull requests to `main`. Job 1 lints specs, checks contract version bumps against the base branch (full git history is fetched for this) and verifies zero code-generation drift; job 2 runs ruff, mypy, import-linter and pip-audit; job 3 runs unit, integration and contract tests with the coverage floor (`make coverage`) on Python 3.11, 3.12 and 3.13; job 4 runs the acceptance suite on Python 3.11. Every job installs `.[dev]` at the versions in `constraints.txt`, with pip caching.
+* **Purpose:** CI on pushes and pull requests to `main`. Job 1 lints specs, checks contract version bumps against the base branch (full git history is fetched for this) and verifies zero code-generation drift; job 2 runs ruff, mypy (strict), import-linter and pip-audit; job 3 runs unit, integration, contract and security tests with the coverage floor (`make coverage`) on Python 3.11, 3.12 and 3.13; job 4 runs the acceptance scenarios the change can affect (`make test-acceptance-affected`, selected by [tools/ci/affected_acceptance.py](tools/ci/affected_acceptance.py)) on Python 3.11. The full acceptance suite runs nightly. Every job installs `.[dev]` at the versions in `constraints.txt`, with pip caching.
 * **Relations:** Calls the [Makefile](Makefile) targets, so it is exactly as strict as those targets.
+* **Authority:** Governance.
+
+### [.github/workflows/acceptance-nightly.yml](.github/workflows/acceptance-nightly.yml)
+* **Purpose:** The full acceptance suite (every scenario) at 03:00 UTC on `main` and on demand; a failure opens an issue, or comments on the open one.
+* **Authority:** Governance.
+
+### [.github/workflows/mutation.yml](.github/workflows/mutation.yml)
+* **Purpose:** Weekly (and on-demand) mutation testing of `src/ml_cycle/core/domain` with mutmut, one job per module against the unit and contract tests; surviving mutants go to the job summary and an artifact. Report-only until a baseline score is agreed.
+* **Authority:** Governance.
+
+### [.github/workflows/skill-evals.yml](.github/workflows/skill-evals.yml)
+* **Purpose:** Manually started agent evals of the Claude Code skills ([tests/ai-evals/skill_evals.py](tests/ai-evals/skill_evals.py)); installs Claude Code and needs the `ANTHROPIC_API_KEY` repository secret.
+* **Authority:** Governance.
+
+### [.github/workflows/test-guard.yml](.github/workflows/test-guard.yml)
+* **Purpose:** Pull-request check "Test Guard": runs [tools/validators/test_guard.py](tools/validators/test_guard.py) against the base branch and fails when tests or gates were weakened. With the maintainer's `allow-test-weakening` label it reports without failing; it re-runs when labels change.
 * **Authority:** Governance.
 
 ### [.github/ISSUE_TEMPLATE/config.yml](.github/ISSUE_TEMPLATE/config.yml)
@@ -529,6 +597,18 @@ Generated by [tools/generators/make_invalid_fixtures.py](tools/generators/make_i
 * **Relations:** `feature-plugin.md`, `custom-metric-plugin.md`.
 * **Authority:** Derived.
 
+### [tests/contract/test_affected_acceptance.py](tests/contract/test_affected_acceptance.py)
+* **Purpose:** The acceptance selector: every bound scenario has a stage set; shared ground selects everything and documentation nothing; a feature file selects only its scenarios; an engine module selects every scenario running a stage that imports it; predict and evaluate scenarios count the training stages.
+* **Authority:** Governance.
+
+### [tests/contract/test_skills.py](tests/contract/test_skills.py)
+* **Purpose:** Keeps the Claude Code skills accurate: frontmatter and the CLAUDE.md skill list, and every path, `make` target, error code, CLI flag, identifier, quoted scenario and cited commit a skill names must exist; every agent-eval case uses an existing skill.
+* **Authority:** Governance.
+
+### [tests/contract/test_test_guard.py](tests/contract/test_test_guard.py)
+* **Purpose:** Feeds the test guard each kind of weakening (and an unchanged or extended tree) and checks that exactly the weakenings are reported.
+* **Authority:** Governance.
+
 ### [tests/contract/test_intake_template.py](tests/contract/test_intake_template.py)
 * **Purpose:** Fails when the configuration intake workbook no longer covers the configuration schema: every schema key has a row on its section sheet and, inside repeated entries, a column on its table sheet; every top-level section has a sheet; the workbook was generated from the current schema; a freshly generated workbook passes the same check. Also tests the converter: the reference configuration survives YAML → workbook → YAML unchanged and passes every rule, unreadable cells are reported by cell with nothing written, and a blank workbook yields schema findings.
 * **Relations:** Runs the `check` of [tools/generators/make_intake_template.py](tools/generators/make_intake_template.py) against [assets/pipeline_config_intake_template.xlsx](assets/pipeline_config_intake_template.xlsx).
@@ -568,6 +648,14 @@ Generated by [tools/generators/make_invalid_fixtures.py](tools/generators/make_i
 * **Purpose:** Runs `validate` on the reference configuration and checks that the manifest satisfies `run_manifest.schema.json`, every artifact hash matches, the lock is released, partitions are disjoint with 5 CV folds, and two runs give identical partitions.
 * **Authority:** Derived.
 
+### [tests/unit/test_properties_partitioning.py](tests/unit/test_properties_partitioning.py)
+* **Purpose:** Hypothesis property tests for partitioning (FR-MOD-01, ADR-007): for generated datasets, every split strategy and every split/CV combination that `split-cv-compatibility.csv` allows gives disjoint, complete, non-empty and reproducible partitions; groups never straddle partitions or folds; temporal splits keep Train/Validation strictly before Test; time-series folds never validate on older rows.
+* **Authority:** Derived.
+
+### [tests/unit/test_properties_leakage.py](tests/unit/test_properties_leakage.py)
+* **Purpose:** Hypothesis property tests for the leakage rules (FR-ING-02, FR-FE-01, ADR-001, ADR-009): for generated variables and chains of derived features, the data-free rules report exactly the leakage findings an independent oracle predicts (`I-LEAK-001`, `W-LEAK-001`, `E-LEAK-001`, `E-LEAK-002`, inherited transitively), and the target and `after_target` variables never become features.
+* **Authority:** Derived.
+
 ### [tests/unit/test_estimator_registry.py](tests/unit/test_estimator_registry.py)
 * **Purpose:** `CatBoostRegressor` and `NGBRegressor` from the registry: seed and determinism settings, reproducible fits with the same seed, no files in the working directory, stacking and voting ensembles, and `E-CFG-013` parameter discovery.
 * **Authority:** Derived.
@@ -584,6 +672,11 @@ Generated by [tools/generators/make_invalid_fixtures.py](tools/generators/make_i
 ---
 
 ## 5. `tools/` — automation
+
+### [tools/ci/affected_acceptance.py](tools/ci/affected_acceptance.py)
+* **Purpose:** Selects the acceptance scenarios a change can affect, for pull requests (`make test-acceptance-affected`): a changed feature file or binding module selects its scenarios; a changed engine module selects the scenarios that run a stage whose import closure (the import-linter graph) contains it, the CLI and configuration loader counting for every stage; shared ground (harness, steps, fixtures, dependencies, schemas, decision tables, generated files, the CI workflow, this selector) selects all; documentation selects none. The stages a scenario runs come from its steps.
+* **Relations:** Tested by `tests/contract/test_affected_acceptance.py`; the nightly workflow runs every scenario.
+* **Authority:** Governance.
 
 ### [tools/validators/validate_specs.py](tools/validators/validate_specs.py)
 * **Purpose:** The specification linter behind `make spec-lint`. Seventeen checks:
@@ -603,6 +696,11 @@ Generated by [tools/generators/make_invalid_fixtures.py](tools/generators/make_i
 ### [tools/validators/config_semantics.py](tools/validators/config_semantics.py)
 * **Purpose:** The spec oracle for every rule decidable from a configuration file alone: contract version, variables and type/option compatibility, leakage (including derived features), outlier weights and thresholds, references, split/CV compatibility, custom metrics, the estimator registry, plugin modules (inspected with `ast`, never imported), and the at-least-one-feature rule. Returns `CODE: message` findings.
 * **Relations:** Used by `validate_specs.py` for the reference configuration and the invalid fixtures. Not covered (need data or estimator introspection): `E-CFG-013`, `E-IO-001` and data checks. It keeps the examples honest; it is not the engine.
+* **Authority:** Governance.
+
+### [tools/validators/test_guard.py](tools/validators/test_guard.py)
+* **Purpose:** The test-weakening guard behind `make test-guard` and the Test Guard workflow. Compares the working tree with a base git ref and reports removed test functions or scenarios, lost Examples rows, new skips (in code, not strings) or `@skip`/`@wip` tags, fewer `assert` statements, lower Hypothesis `max_examples`, a lower coverage floor, a removed `--strict-markers`, removed ruff rule families or added ignores, removed import-linter contracts or spec-lint checks, codes added to `ORACLE_GAPS` or removed from `CONFIG_ONLY_CODES`, and removed `make` steps in CI. `--report-only` prints without failing.
+* **Relations:** Tested by `tests/contract/test_test_guard.py`; also run by the Stop hook.
 * **Authority:** Governance.
 
 ### [tools/validators/spec_diff.py](tools/validators/spec_diff.py)
@@ -634,7 +732,7 @@ The engine implements every stage: `validate` (CLI and exit codes, configuration
 * **Relations:** FR-CLI-01…03, FR-RUN-01…05.
 
 ### [src/ml_cycle/adapters/outbound/files.py](src/ml_cycle/adapters/outbound/files.py)
-* **Purpose:** SHA-256 hashing, atomic writes for bytes and Parquet (temporary file plus rename), and dataset reading for csv, parquet and xlsx that keeps raw text and duplicate headers intact; `.xlsx` files expanding more than 20× are rejected (SEC-09).
+* **Purpose:** SHA-256 hashing, atomic writes for bytes and Parquet (temporary file plus rename) that refuse a path resolving outside its configured directory, symlinks followed (`E-IO-001`, SEC-04; every caller names its directory), and dataset reading for csv, parquet and xlsx that keeps raw text and duplicate headers intact; `.xlsx` files expanding more than 20× are rejected (SEC-09).
 * **Relations:** NFR-OPS-01, FR-ING-01.
 
 ### [src/ml_cycle/adapters/outbound/ngboost_regressor.py](src/ml_cycle/adapters/outbound/ngboost_regressor.py)
@@ -700,6 +798,16 @@ Copies of the machine-readable specification the engine reads at runtime, plus t
 * **Relations:** Generated by [tools/generators/make_intake_template.py](tools/generators/make_intake_template.py); checked by [tests/contract/test_intake_template.py](tests/contract/test_intake_template.py). Converted to YAML (and prefilled from YAML) by [tools/scripts/intake_to_config.py](tools/scripts/intake_to_config.py). HITL overrides are out of scope (separate file, ADR-006).
 * **Authority:** Derived (regenerate, never edit).
 
+### [tests/security/test_threat_model.py](tests/security/test_threat_model.py)
+* **Purpose:** The threat model's Verification list as fast tests, one section per requirement: tampered and sidecar-less bundles never unpickled (SEC-01, with a canary proving no code ran), plugin paths and a symlink or junction escaping the root (SEC-02), `!!python/object` and duplicate keys (SEC-03), chart slugs that cannot leave the figures directory, including a Hypothesis property (SEC-04), environment secrets absent and never interpolated (SEC-05), URL schemes in path fields (SEC-06), `estimator: "os.system"` and registry import paths (SEC-07), Markdown and HTML injection with a Hypothesis property over the escaper (SEC-08), an XML-bomb and an external-entity `.xlsx` (SEC-09), edited embedded plugin source and disallowed plugin imports (SEC-10); a traceability test fails when a SEC requirement has no test.
+* **Relations:** `specs/behavior/features/security.feature` covers the same requirements end to end.
+* **Authority:** Derived.
+
+### [tests/ai-evals/skill_evals.py](tests/ai-evals/skill_evals.py)
+* **Purpose:** Agent evals for the skills: each case runs `claude -p` on a realistic task (add a warning code, write an ADR, register an estimator, convert an intake workbook) in a fresh worktree with the project's hooks active, then grades the result with deterministic checks (rows, fixtures, contract bump, links, spec-lint). `--dry-run` skips the agent and requires every check to fail on the untouched tree.
+* **Relations:** Run by `.github/workflows/skill-evals.yml`.
+* **Authority:** Governance.
+
 ## 8. Folders without files yet
 
-`src/ml_cycle/generated/{clients,mocks,servers,types}/`, `tests/{e2e,performance,security,ai-evals}/`, `infra/**`, `tools/linters/` and `docs/**` contain only `.gitkeep` placeholders. Their intended contents are described in [STRUCTURE.md](STRUCTURE.md).
+`src/ml_cycle/generated/{clients,mocks,servers,types}/`, `tests/{e2e,performance}/`, `infra/**`, `tools/linters/` and `docs/**` contain only `.gitkeep` placeholders. Their intended contents are described in [STRUCTURE.md](STRUCTURE.md).

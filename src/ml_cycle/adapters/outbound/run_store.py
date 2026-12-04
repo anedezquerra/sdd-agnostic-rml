@@ -108,7 +108,7 @@ class RunStore:
 
     def save(self, manifest: dict[str, Any]) -> None:
         atomic_write_bytes(self.manifest_path(manifest["run_id"]),
-                           json.dumps(manifest, indent=2, default=str).encode("utf-8"))
+                           json.dumps(manifest, indent=2, default=str).encode("utf-8"), directory=self.dir)
 
     def acquire_lock(self, run_id: str, notices: Notices) -> Path:
         """Hold <run_id>.lock for the invocation; reclaim it only from a dead process on this host (FR-RUN-04)."""

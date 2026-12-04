@@ -6,16 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Specifications (`specs/`)
+- SEC-04 (threat model): a path that resolves outside its configured directory is `E-IO-001` and nothing is written. `error-policy.csv`: `E-IO-001` also covers an artifact path outside its directory, is detected in any stage and cites SEC-04.
 - `features/README.md`: the tag table lists `@NFR-<area>` and the topic tags, and every tag must match it (checked).
 - ADR-004: `make architecture` enforces the package-layout rules.
 - New decision table `specs/behavior/matrices/deprecated-keys.csv` (deprecated key path, replacement and the major version that removes it), copied into the engine by `make codegen`. ADR-008 §4 now names it. The table is empty: the current contract deprecates no key.
 
 ### Implementation (`src/ml_cycle/`)
+- Every artifact write is checked against its configured directory (SEC-04): `atomic_write_bytes` and `atomic_write_parquet` take the directory as a required argument and refuse, with `E-IO-001` and nothing written, a path that resolves outside it, following symlinks. Reports, figures, model bundles and sidecars, Parquet files, manifests and the inference audit all name their directory; strict mypy makes a missing one a type error.
 - Estimator-library lists come from `estimator-registry.csv` instead of hand-kept copies: the run manifest's tracked packages and the predict stage's library-version check (`W-PRD-006`) cover every registry library, and SHAP's tree explainer is used for the registry's tree-based scikit-learn estimators. The leakage audit lists every `I-LEAK-*` and `W-LEAK-*` code of `error-policy.csv`. EDA reuses the feature kinds of preprocessing (without `datetime`). No behaviour change: every derived list equals the one it replaces.
 - The configuration loader reads its deprecation table from the generated `deprecated-keys.csv` and its output-directory keys from the configuration schema (`paths.output_root` and every `paths.*_dir`), instead of hard-coded copies. The train use case reuses the acquisition-time order from `config_rules`. No behaviour change.
 - A key-function type error in `config_rules.py` is fixed so the package passes mypy.
 
 ### Tooling
+- CI job 3 checks out the full history (`fetch-depth: 0`): `tests/contract/test_skills.py` checks that commits cited by skills exist, and the default depth-1 clone lacks them, so the job failed on every Python version.
+- Acceptance tests split: pull requests run only the scenarios a change can affect (`make test-acceptance-affected`, `tools/ci/affected_acceptance.py`, using each scenario's stages and the engine's import graph); the full suite runs nightly (`.github/workflows/acceptance-nightly.yml`) and opens an issue when it fails. The test guard counts `make` steps across all workflows, so moving the full run is not a weakening.
+- `tests/security/test_threat_model.py`: the threat model's verification list as fast tests for SEC-01 to SEC-10 (canaries prove hostile payloads never run), run in CI job 3 through `make coverage`; a traceability test fails when a requirement has no test.
+- Skill checks: `tests/contract/test_skills.py` fails when a skill names a missing file, make target, error code, CLI flag, identifier, scenario or commit; agent evals in `tests/ai-evals/skill_evals.py` (four cases, started by hand in `.github/workflows/skill-evals.yml`) grade what Claude does with a skill.
+- mypy runs in strict mode (`strict = true`); the engine is fixed for it (typed rule helpers instead of lambdas, explicit array and float returns), with no behaviour change. The test guard treats turning strict mode off as a weakening.
+- Mutation testing of `core/domain` with mutmut (`make mutation`, weekly in `.github/workflows/mutation.yml`, report-only until a baseline score is agreed).
+- `CLAUDE.md` and seven Claude Code skills in `.claude/skills/`: `spec-change` (the spec → codegen → test → code loop), `add-error-code`, `add-estimator`, `new-adr`, `add-plugin`, `run-pipeline` (a real end-to-end run on synthetic data) and `intake-to-config`.
+- Enforced guardrails for Claude Code (`.claude/settings.json`, `.claude/hooks/`): edits to generated files are refused and edits to guardrail files (checks, CI, gates, hooks, instructions) need the user's approval, through file tools or the shell; force pushes, pushes to `main`, `--no-verify` and history rewrites are refused and every other push asks first; a Stop hook runs ruff, spec-lint, import-linter and the test guard on changed work before a turn ends.
+- Test guard: `make test-guard` and the pull-request check `Test Guard` (`.github/workflows/test-guard.yml`) fail when a change removes tests or scenarios, adds skips, drops asserts, lowers the coverage floor or Hypothesis examples, or removes lint rules, spec-lint checks, import-linter contracts or CI steps. The maintainer's `allow-test-weakening` label turns a justified weakening into a report.
+- Hypothesis property tests for partitioning and the leakage rules (`tests/unit/test_properties_*.py`); `hypothesis` joins the dev dependencies and the lock file.
 - `.github/CODEOWNERS` names the maintainer as owner of every path, replacing the placeholder team handles; the `main` ruleset requires a code-owner approval.
 - Lock file `constraints.txt`: every runtime and dev dependency pinned for Python 3.11–3.13, resolved by `make lock` (uv). `make install` and every CI job install with it, so CI no longer picks up new releases on its own. A contract test fails when a dependency of `pyproject.toml` is not pinned.
 - Coverage floor: `make coverage` runs the unit, integration and contract suites with branch coverage of `ml_cycle` and fails under 75% (measured: 78%). CI job 3 runs it on every Python version, replacing the separate contract, unit and integration steps.
@@ -32,6 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `tools/scripts/intake_to_config.py` converts a filled intake workbook into `pipeline_config.yaml`, reporting unreadable cells by sheet and cell and checking the result with the schema and every data-free rule; `--prefill` writes a workbook from an existing configuration.
 
 ### Tests (`tests/`)
+- "Artifacts are written atomically": the step that simulates a kill mid-write accepts and passes on the `directory` argument that `atomic_write_bytes` now requires (SEC-04); without it the train stage failed with a `TypeError` before the simulated kill.
 - `tests/acceptance/conftest.py` (about 4,000 lines) is split into `harness.py` (parsers, `Project`, spies, fixtures and shared helpers) and one step module per domain (`steps_config`, `steps_data`, `steps_outcomes`, `steps_train`, `steps_eda`, `steps_evaluate`, `steps_predict`, `steps_operations`). The conftest re-exports the same 394 step definitions under the same names.
 - `tests/fixtures/generators/` is on pytest's `pythonpath`, replacing `sys.path.insert` calls in the test modules.
 - Contract tests for the text-hygiene check skipping git-ignored files and for the scenario-bindings check reporting unbound and unknown scenarios.

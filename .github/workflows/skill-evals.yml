@@ -1,0 +1,56 @@
+name: Skill Evals
+
+# Agent evals for the Claude Code skills (tests/ai-evals/skill_evals.py): Claude does a realistic task with
+# a skill in a fresh worktree and deterministic checks grade the result. Started by hand, because agent runs
+# cost money and vary between runs. Needs the repository secret ANTHROPIC_API_KEY.
+# The dry run (no agent, checks must fail on the untouched tree) runs on every pull request in the
+# contract tests' place: see tests/contract/test_skills.py.
+
+on:
+  workflow_dispatch:
+    inputs:
+      case:
+        description: "One case (add-error-code, new-adr, add-estimator, intake-to-config); empty runs all"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  skill-evals:
+    name: Skill Evals
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            constraints.txt
+      - name: Install dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -c constraints.txt -e ".[dev]"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Run the skill evals
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CASE: ${{ inputs.case }}
+        run: |
+          git config --global user.email "skill-evals@example.invalid"
+          git config --global user.name "skill-evals"
+          if [ -n "$CASE" ]; then
+            python tests/ai-evals/skill_evals.py --case "$CASE"
+          else
+            python tests/ai-evals/skill_evals.py
+          fi
