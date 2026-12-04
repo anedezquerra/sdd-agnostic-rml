@@ -44,6 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `tools/scripts/intake_to_config.py` converts a filled intake workbook into `pipeline_config.yaml`, reporting unreadable cells by sheet and cell and checking the result with the schema and every data-free rule; `--prefill` writes a workbook from an existing configuration.
 
 ### Tests (`tests/`)
+- "Artifacts are written atomically": the step that simulates a kill mid-write accepts and passes on the `directory` argument that `atomic_write_bytes` now requires (SEC-04); without it the train stage failed with a `TypeError` before the simulated kill.
 - `tests/acceptance/conftest.py` (about 4,000 lines) is split into `harness.py` (parsers, `Project`, spies, fixtures and shared helpers) and one step module per domain (`steps_config`, `steps_data`, `steps_outcomes`, `steps_train`, `steps_eda`, `steps_evaluate`, `steps_predict`, `steps_operations`). The conftest re-exports the same 394 step definitions under the same names.
 - `tests/fixtures/generators/` is on pytest's `pythonpath`, replacing `sys.path.insert` calls in the test modules.
 - Contract tests for the text-hygiene check skipping git-ignored files and for the scenario-bindings check reporting unbound and unknown scenarios.
