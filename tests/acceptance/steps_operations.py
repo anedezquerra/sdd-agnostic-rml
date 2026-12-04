@@ -70,11 +70,11 @@ def _killed_mid_write(project: Project, monkeypatch: pytest.MonkeyPatch) -> None
     dead = _dead_pid()
     write = train_stage.atomic_write_bytes
 
-    def killing(path: Path, data: bytes) -> str:
+    def killing(path: Path, data: bytes, *, directory: Path) -> str:
         if path.name.endswith("-baseline_ridge.pkl"):
             path.with_name(f".{path.name}.tmp-{dead}").write_bytes(data[: len(data) // 2])
             raise _Killed
-        return write(path, data)
+        return write(path, data, directory=directory)
 
     with monkeypatch.context() as patched:
         patched.setattr(train_stage, "atomic_write_bytes", killing)
