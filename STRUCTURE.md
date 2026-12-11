@@ -127,7 +127,7 @@ Every test layer validates a distinct dimension of `specs/`.
 * **`tests/integration/`**: Middle-layer tests verifying `src/ml_cycle/adapters/` against real or containerized databases, message brokers, and external sandboxes.
 * **`tests/contract/`**: Consumer-driven contract tests (e.g., Pact) and schema compliance checks ensuring `src/` never drifts from `specs/api/` or `specs/data/`.
 * **`tests/acceptance/`**: Executable BDD test suites (Cucumber / pytest-bdd / SpecFlow) running the `.feature` files in `specs/behavior/features/`.
-* **`tests/e2e/`**: Full-stack end-to-end system and UI tests validating user journeys in `specs/ui/flows/`.
+* **`tests/e2e/`**: End-to-end smoke tests that run the installed engine as a separate process (`python -m ml_cycle.cli`) and check that a built wheel ships every module and the generated specifications.
 * **`tests/performance/`**: Load, stress, and soak tests (k6 / Locust / Gatling) asserting compliance with `specs/architecture/nfr/`.
 * **`tests/security/`**: Automated authorization policy tests, fuzzing, and security regression checks validating `specs/security/`.
 * **`tests/ai-evals/`**: Automated evaluation runners benchmarking prompts and agents against `specs/ai/evals/`.

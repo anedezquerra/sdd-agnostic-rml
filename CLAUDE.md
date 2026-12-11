@@ -26,8 +26,9 @@ Project skills in `.claude/skills/`: `spec-change` (any behaviour change), `add-
 | `make spec-lint` | `python tools/validators/validate_specs.py` | after any change to `specs/`, fixtures or feature files |
 | `make spec-diff` | `python tools/validators/spec_diff.py --base origin/main` | after a schema change |
 | `make codegen` | `python tools/generators/codegen.py` | after changing schemas or matrices; commit the output |
-| `make lint` / `typecheck` / `architecture` | ruff / mypy / import-linter | before every commit |
-| `make coverage` | unit, integration, contract and security suites, floor 75% | before every commit (about 10 minutes) |
+| `make check` | `lint`, `typecheck`, `architecture`, `spec-lint` and `test-guard` in one go | before every commit |
+| `make lint` / `typecheck` / `architecture` | ruff / mypy / import-linter | one gate at a time |
+| `make coverage` | unit, integration, contract, security and e2e suites, floor 75% | before every commit (about 10 minutes) |
 | `make test-acceptance-affected` | the acceptance scenarios a change can affect (what pull requests run) | before pushing a change to `src/` or `specs/behavior/` |
 | `make test-acceptance` | every Gherkin scenario, `-n auto` | about 5 hours locally; runs nightly in CI |
 | `make test-guard` | fails when tests or gates are weaker than on `origin/main` | before every commit (the Stop hook runs it too) |
