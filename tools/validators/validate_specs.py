@@ -10,6 +10,7 @@ Usage:
 from __future__ import annotations
 
 import csv
+import importlib.util
 import io
 import json
 import re
@@ -24,10 +25,20 @@ from gherkin.token_scanner import TokenScanner
 from jsonschema import Draft202012Validator
 from ruamel.yaml import YAML
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from config_semantics import config_semantics, errors
-
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def _sibling(name: str) -> Any:
+    """Import a module that sits next to this file, by path (no sys.path changes)."""
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parent / f"{name}.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_oracle = _sibling("config_semantics")  # the data-free rule oracle
+config_semantics, errors = _oracle.config_semantics, _oracle.errors
 
 SPEC = "specs/agnostic_regression_ml_lifecycle_specification.md"
 THREAT_MODEL = "specs/security/threat-models/model-bundle-and-plugin-loading.md"

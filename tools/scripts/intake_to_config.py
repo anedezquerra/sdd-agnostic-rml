@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import importlib.util
 import io
 import json
 import re
@@ -32,10 +33,20 @@ from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from ruamel.yaml.error import YAMLError
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools/generators"))
-sys.path.insert(0, str(ROOT / "src"))
 
-import make_intake_template as template  # noqa: E402
+
+def _load_template_generator() -> Any:
+    """Import tools/generators/make_intake_template.py by path (no sys.path changes)."""
+    spec = importlib.util.spec_from_file_location("make_intake_template",
+                                                  ROOT / "tools/generators/make_intake_template.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # its dataclasses look their module up while being created
+    spec.loader.exec_module(module)
+    return module
+
+
+template = _load_template_generator()
 
 VALUE_COL = template.VALUE_COL
 FIRST_ROW = 4  # first entry row of a table sheet (row 2: YAML keys, row 3: help)
