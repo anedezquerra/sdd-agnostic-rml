@@ -8,6 +8,7 @@ the process and the shell, or output that only appears on a real stdout/stderr. 
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import shutil
 import subprocess
@@ -64,7 +65,9 @@ def test_an_invalid_configuration_exits_with_code_1_and_names_the_code(project: 
 
 def test_the_built_wheel_ships_every_module_and_the_generated_specifications(tmp_path: Path) -> None:
     """An editable install reads src/ directly; only a built wheel shows what users would get."""
-    build = subprocess.run([sys.executable, "-m", "pip", "wheel", str(ROOT), "--no-deps", "--no-build-isolation",
+    # Python 3.12+ environments do not ship setuptools; without it, let pip fetch the backend in isolation.
+    isolation = ["--no-build-isolation"] if importlib.util.find_spec("setuptools") else []
+    build = subprocess.run([sys.executable, "-m", "pip", "wheel", str(ROOT), "--no-deps", *isolation,
                             "-w", str(tmp_path), "-q"], capture_output=True, encoding="utf-8", timeout=600)
     assert build.returncode == 0, build.stdout + build.stderr
     wheel = next(tmp_path.glob("sdd_ml_regression-*.whl"))

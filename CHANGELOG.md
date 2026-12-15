@@ -19,7 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Tooling
 - `make check` runs lint, typecheck, architecture, spec-lint and the test guard in one command.
-- `tests/e2e/test_cli_e2e.py`: the engine run as a separate process (exit codes 0, 1 and 2, the manifest, artifacts and log) and a built wheel checked for every module and the generated specifications; part of `make coverage`, so CI runs it on Python 3.11 to 3.13.
+- `tests/e2e/test_cli_e2e.py`: the engine run as a separate process (exit codes 0, 1 and 2, the manifest, artifacts and log) and a built wheel checked for every module and the generated specifications; part of `make coverage`, so CI runs it on Python 3.11 to 3.13. The wheel builds without build isolation when setuptools is installed and with it otherwise (Python 3.12+ environments do not ship setuptools).
 - The tool scripts no longer change `sys.path`: `config_semantics.py` imports the installed engine, and `validate_specs.py` and `intake_to_config.py` load their sibling modules by path.
 - CONTRIBUTING.md describes the Claude Code skills, hooks and settings; STRUCTURE.md and FILES.md describe `tests/e2e/`. `tests/performance/` stays as planned by the performance NFR.
 - CI job 3 checks out the full history (`fetch-depth: 0`): `tests/contract/test_skills.py` checks that commits cited by skills exist, and the default depth-1 clone lacks them, so the job failed on every Python version.
