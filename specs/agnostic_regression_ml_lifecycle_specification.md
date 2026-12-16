@@ -23,7 +23,8 @@ This specification defines a dataset-agnostic, end-to-end machine learning pipel
 
 ### 1.3 Non-Goals
 * Unstructured deep learning workloads (raw computer vision, raw audio, generative NLP) and free-text features (`string` variables are metadata only).
-* Multi-class/binary classification, unsupervised clustering, multi-output regression, and online/incremental learning.
+* Unsupervised clustering, multi-output regression, and online/incremental learning.
+* Classification, in this contract version. Binary, multi-class and multi-target classification are decided in ADR-010 and will arrive in later minor versions; until then a configuration cannot request them.
 * Real-time streaming inference servers (batch inference via serialized `.pkl` bundles is in scope).
 * Distributed execution: one process on one machine.
 * Order-dependent features (lags, rolling windows, cumulative statistics) in this version (ADR-009 §6).
@@ -617,6 +618,7 @@ Requirements `SEC-01` … `SEC-10` (bundle integrity, plugin path confinement, s
 | Supported estimators | `specs/behavior/matrices/estimator-registry.csv` |
 | Feature engineering | ADR-009, `specs/behavior/matrices/derived-feature-operations.csv`, `specs/data/contracts/feature-plugin.md` |
 | Metric formulas | `specs/ai/evals/metric-definitions.md` |
+| Classification (decided, not implemented) | ADR-010, `specs/ai/evals/classification-metric-definitions.md` |
 | Report layout | `specs/data/contracts/report-structure.md` |
 | Versioning & compatibility | ADR-008, `make spec-diff` |
 | HITL overrides | `specs/data/schemas/hitl_overrides.schema.json`, ADR-006 |
@@ -627,7 +629,7 @@ Requirements `SEC-01` … `SEC-10` (bundle integrity, plugin path confinement, s
 | Artifact contracts | `specs/data/contracts/` (model bundle, EDA summary, CV metrics, test residuals, predictions, custom-metric plugin, feature plugin, synthetic dataset, report structure) |
 | Leakage governance | `specs/data/governance/temporal-leakage-policy.md`, ADR-001, ADR-007 |
 | Promotion rule | `specs/ai/evals/regression-metrics-rubric.md` |
-| Architecture decisions | `specs/architecture/adr/` (ADR-001 … ADR-009) |
+| Architecture decisions | `specs/architecture/adr/` (ADR-001 … ADR-010) |
 | Non-functional requirements | `specs/architecture/nfr/` (reproducibility, performance and operations) |
 | Security | `specs/security/threat-models/model-bundle-and-plugin-loading.md` |
 | Executable behavior | `specs/behavior/features/*.feature`, conventions in `specs/behavior/features/README.md` |

@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Specifications (`specs/`)
+- ADR-010 (classification task types): binary, multi-class and multi-target classification will join the engine through a declared `project.task_type`, in additive contract versions, with the decision threshold never chosen on Test. The specification's non-goals, index and glossary follow. Nothing is implemented yet and the contract stays 2.6.
+- `classification-metric-definitions.md`: formulas, undefined cases and worked examples for the planned classification metrics, checked against scikit-learn by `tests/contract/test_classification_metrics.py`.
+- `synthetic-dataset.md`: a classification variant of the synthetic data, implemented as `make_synthetic_classification`.
 - SEC-04 (threat model): a path that resolves outside its configured directory is `E-IO-001` and nothing is written. `error-policy.csv`: `E-IO-001` also covers an artifact path outside its directory, is detected in any stage and cites SEC-04.
 - `features/README.md`: the tag table lists `@NFR-<area>` and the topic tags, and every tag must match it (checked).
 - ADR-004: `make architecture` enforces the package-layout rules.

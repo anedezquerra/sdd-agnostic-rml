@@ -57,3 +57,17 @@ Each switch modifies the clean frame deterministically (rows chosen with the sam
 
 ## Inference variant
 `make_inference_frame(n_rows, random_state, drift: Mapping[str, float] | None = None)` returns the same columns without `target_yield`; `drift` shifts a numerical column's mean by the given number of training standard deviations (used for PSI scenarios).
+
+## Classification variant
+For the classification tasks of ADR-010. `make_synthetic_classification(n_rows=1000, n_groups=50, random_state=42)` returns the clean regression frame with `target_yield` replaced by two class columns, so one frame serves binary, multi-class and multi-target tests:
+
+| Column | Type | Generation |
+| :--- | :--- | :--- |
+| `inspection_result` | string | `"fail"` (the positive class, roughly a quarter of the rows) or `"pass"` |
+| `quality_grade` | string | `"A"`, `"B"` or `"C"`, every class above 15% of the rows |
+
+**Ground truth.** With $y$ the regression target of the same row and $z = (y - 1595) / 306$ (its approximate mean and standard deviation):
+* $P(\text{fail}) = 1 / (1 + e^{-(2.5z - 2.2)})$;
+* $P(\text{grade})$ is the softmax of $-2z$ for A, $0.5$ for B and $2z - 0.8$ for C.
+
+Labels are drawn from these probabilities with `random_state + 2`. They are noisy on purpose: the best possible model is good but not perfect (ROC AUC of the true probabilities about 0.9 for `inspection_result`), so a test can tell a working model from a leaking one. The two labels depend on the same $z$, so each is informative about the other, which is what the rule "a target is never a feature of another target" has to withstand.
