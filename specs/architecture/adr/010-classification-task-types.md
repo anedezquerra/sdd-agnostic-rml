@@ -1,7 +1,7 @@
 # ADR 010: Classification Task Types
 
 ## Status
-Accepted. Not implemented yet: contract 2.6 supports regression only, and a configuration cannot request classification until the version named in section 10 is released.
+Accepted. The task interface of section 2 exists with regression as its only implementation; classification is not implemented yet: contract 2.6 supports regression only, and a configuration cannot request classification until the version named in section 10 is released.
 
 ## Context
 The engine supports supervised regression with exactly one numerical target. Most of it does not depend on that: ingestion, variable governance, the leakage firewall, derived features (ADR-009), run identity (ADR-005), HITL overrides (ADR-006) and the security rules apply to any supervised tabular problem. Projects that need to predict a class have to fork the engine, which is what principle 1.2.1 exists to prevent.
@@ -20,7 +20,7 @@ Alternatives considered:
 
 ## Decision
 1. **The task is declared, never inferred.** `project.task_type` is `regression` (the default), `binary` or `multiclass`. A configuration without the key behaves exactly as before.
-2. **One place per task.** Everything that depends on the task (label handling, stratification, estimator roles, metrics, naive reference, diagnostics, report sections, prediction columns) sits behind one task interface in `core/`. The stages call the interface and do not test `task_type` themselves. The interface is introduced first, with regression as its only implementation and no change in results.
+2. **One place per task.** Everything that depends on the task (label handling, stratification, ensembles, target encoding, naive reference, prediction columns) sits behind one task interface, `src/ml_cycle/core/domain/task.py`. Evaluation diagnostics and report sections are one module per task, looked up by task name. Metrics need no interface, because a metric name already identifies its formula. The stages call the interface and do not test `task_type` themselves. The interface is introduced first, with regression as its only implementation and no change in results.
 3. **Target and classes.**
    * A classification target is a `boolean` or `categorical` variable. A numerical or ordinal target, or a `target_transform`, is a configuration error for a classification task.
    * The class order is the declared `categories`, otherwise the labels observed in the validated dataset in sorted order. It is fixed in `validate`, before partitioning, and stored in the manifest and the bundle.
@@ -49,7 +49,8 @@ Alternatives considered:
 Package, repository and specification names keep the word "regression" for now; renaming them is a breaking change for users and belongs in a major version.
 
 ## Consequences
-* One engine serves both kinds of problem with the same leakage, reproducibility and security guarantees, and existing regression configurations keep their results. The refactoring in section 2 must prove this: reference regression results are stored before it starts and compared after every step.
+* One engine serves both kinds of problem with the same leakage, reproducibility and security guarantees, and existing regression configurations keep their results. The refactoring in section 2 must prove this: `tools/scripts/regression_reference.py` runs the same cases with the engine before and after a change, on the same machine, and compares every result exactly. It is run for every step of this ADR.
+* The target analysis in the `eda` stage (diagnostics, correlations, mutual information) is still regression-only. Its classification form must be specified in `specs/data/contracts/` before it moves behind the interface, with contract 2.7.
 * The acceptance suite grows by a large fraction. The nightly run will need to be split into parallel jobs.
 * Independent models per target are easy to explain and reuse the single-target code, but ignore correlation between targets, and training time grows with the number of targets.
 * Stopping when a fold lacks a class makes very small or very imbalanced datasets unusable without fewer folds or more data. This is deliberate: the alternative is scores that mean nothing.

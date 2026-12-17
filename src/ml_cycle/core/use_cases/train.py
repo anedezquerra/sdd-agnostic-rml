@@ -22,7 +22,7 @@ import pandas as pd
 from sklearn.pipeline import Pipeline
 
 from ml_cycle.core.domain.config_rules import ACQUISITION_ORDER
-from ml_cycle.core.domain.estimators import ModelFactory, target_wrapped
+from ml_cycle.core.domain.estimators import ModelFactory
 from ml_cycle.core.domain.features import (
     DerivedFeatures,
     outlier_bounds,
@@ -33,6 +33,7 @@ from ml_cycle.core.domain.metrics import CUSTOM_PREFIX, MetricSuite
 from ml_cycle.core.domain.partitioning import CV_FOLD
 from ml_cycle.core.domain.preprocessing import FeatureBuilder, feature_specs, is_feature
 from ml_cycle.core.domain.selection import Ranked, beats, promote, rank
+from ml_cycle.core.domain.task import Task, task_for
 from ml_cycle.shared.errors import Notices, PipelineError
 
 Progress = Callable[[str, dict[str, Any]], None]
@@ -43,6 +44,7 @@ Progress = Callable[[str, dict[str, Any]], None]
 class TrainingSetup:
     """What the configuration says about X, y and weights."""
 
+    task: Task
     target: str
     target_transform: str
     weight: str | None
@@ -70,7 +72,7 @@ def training_setup(cfg: dict[str, Any]) -> TrainingSetup:
     eda = cfg.get("analytic_eda", {})
     outliers = eda.get("outlier_detection", {})
     return TrainingSetup(
-        target=target["name"], target_transform=target.get("target_transform", "none"), weight=weight,
+        task=task_for(cfg), target=target["name"], target_transform=target.get("target_transform", "none"), weight=weight,
         raw_inputs=raw_inputs, derived_specs=derived, feature_specs=specs, outlier_cfg=outliers,
         training_action=outliers.get("training_action", "flag_only"),
         add_missing_indicators=bool(eda.get("missingness", {}).get("add_missing_indicators", False)),
@@ -162,7 +164,7 @@ class TrainingResult:
     dropped_constant: list[str]
     rows_used: int
     partition_rows: dict[str, int]
-    target_range: dict[str, float]
+    target_metadata: dict[str, Any]
     cv_metrics: pd.DataFrame = field(default_factory=pd.DataFrame)
 
 
@@ -193,12 +195,12 @@ class Trainer:
             ("derive", DerivedFeatures(s.derived_specs, self.plugin_module)),
             ("preprocess", FeatureBuilder(s.feature_specs, s.add_missing_indicators,
                                           s.outlier_cfg if s.training_action == "winsorize" else None,
-                                          s.random_state)),
+                                          s.random_state, s.task.target_encoding)),
         ])
 
     def full_pipeline(self, name: str) -> Pipeline:
         return Pipeline(list(self.preprocessor().steps) + [
-            ("model", target_wrapped(self.factory.build(name), self.setup.target_transform))])
+            ("model", self.setup.task.wrap(self.factory.build(name), self.setup.target_transform))])
 
     def _training_rows(self, frame: pd.DataFrame) -> pd.DataFrame:
         """Drop flagged outliers from training rows only when ``training_action`` is ``drop_from_train``."""
@@ -211,7 +213,7 @@ class Trainer:
     def _xyw(self, frame: pd.DataFrame) -> tuple[pd.DataFrame, np.ndarray, np.ndarray | None]:
         s = self.setup
         weights = None if s.weight is None else frame[s.weight].to_numpy(dtype=float)
-        return frame[s.raw_inputs], frame[s.target].to_numpy(dtype=float), weights
+        return frame[s.raw_inputs], s.task.target_values(frame[s.target]), weights
 
     def make_splits(self, train: pd.DataFrame, val: pd.DataFrame | None) -> tuple[str, list[Split]]:
         pairs: list[tuple[int | None, pd.DataFrame, pd.DataFrame]]
@@ -243,7 +245,7 @@ class Trainer:
     def _fit_predict(self, estimator: Any, split: Split) -> np.ndarray:
         kwargs = {} if split.w_train is None else {"sample_weight": split.w_train}
         estimator.fit(split.X_train, split.y_train, **kwargs)
-        return np.asarray(estimator.predict(split.X_test), dtype=float).ravel()
+        return self.setup.task.predict(estimator, split.X_test)
 
     def _score(self, scores: ModelScores, split: Split, y_pred: np.ndarray, where: str) -> None:
         for metric in self.suite.names:
@@ -270,14 +272,12 @@ class Trainer:
         return "the validation set" if split.label is None else f"CV fold {split.label}"
 
     def naive(self, splits: list[Split]) -> ModelScores:
-        strategy = "median" if self.primary in ("mae", "median_ae", "mape") else "mean"
+        task = self.setup.task
+        strategy = task.naive_strategy(self.primary)
         scores = ModelScores("naive_reference", "naive", {"strategy": strategy})
         for split in splits:
-            if strategy == "median":
-                constant = float(np.median(split.y_train))
-            else:
-                constant = float(np.average(split.y_train, weights=split.w_train))
-            self._score(scores, split, np.full(len(split.y_test), constant), self._where(split))
+            y_pred = task.naive_prediction(strategy, split.y_train, split.w_train, len(split.y_test))
+            self._score(scores, split, y_pred, self._where(split))
         return scores
 
     def evaluate_model(self, name: str, role: str, splits: list[Split],
@@ -286,7 +286,7 @@ class Trainer:
         scores = ModelScores(name, role, self.factory.described_params(name) if params is None else params)
         self.progress("model started", {"model": name, "role": role})
         for split in splits:
-            estimator = target_wrapped(self.factory.build(name), self.setup.target_transform)
+            estimator = self.setup.task.wrap(self.factory.build(name), self.setup.target_transform)
             try:
                 y_pred = self._fit_predict(estimator, split)
             except PipelineError:
@@ -361,7 +361,7 @@ class Trainer:
                     params[key] = trial.suggest_categorical(key, p["choices"])
             values = []
             for step, split in enumerate(splits):
-                estimator = target_wrapped(self.factory.single(name, params), self.setup.target_transform)
+                estimator = self.setup.task.wrap(self.factory.single(name, params), self.setup.target_transform)
                 try:
                     y_pred = self._fit_predict(estimator, split)
                 except PipelineError:
@@ -481,7 +481,6 @@ class Trainer:
         for name in sorted(self.dropped_constant):
             self.notices.add("W-TRN-005", f"{name} has at most one distinct value in the training rows and was dropped",
                              variable=name)
-        y_all = train_val[self.setup.target].to_numpy(dtype=float)
         models = [naive, baseline, *candidates]
         self.progress("train finished", {"seconds": round(time.monotonic() - started, 1)})
         return TrainingResult(
@@ -493,7 +492,7 @@ class Trainer:
             feature_names=list(reference.named_steps["preprocess"].feature_names_out_),
             dropped_constant=sorted(self.dropped_constant), rows_used=len(train_val),
             partition_rows={"train": len(train), **({"val": len(val)} if val is not None else {})},
-            target_range={"min": float(np.min(y_all)), "max": float(np.max(y_all))},
+            target_metadata=self.setup.task.target_metadata(self.setup.task.target_values(train_val[self.setup.target])),
             cv_metrics=self._cv_metrics(models, splits, kind))
 
     def _derived_summary(self, pipeline: Pipeline, X: pd.DataFrame) -> list[dict[str, Any]]:

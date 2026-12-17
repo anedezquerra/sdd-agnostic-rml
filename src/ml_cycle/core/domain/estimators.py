@@ -9,14 +9,9 @@ import io
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-from sklearn.compose import TransformedTargetRegressor
-from sklearn.ensemble import StackingRegressor, VotingRegressor
-from sklearn.model_selection import KFold
-from sklearn.preprocessing import FunctionTransformer, PowerTransformer
+from ml_cycle.core.domain.task import task_for
 
 REGISTRY = "specs/behavior/matrices/estimator-registry.csv"
-INNER_CV_SPLITS = 5
 
 
 def load_registry(root: Path) -> dict[str, dict[str, str]]:
@@ -64,22 +59,12 @@ def library_of(registry: dict[str, dict[str, str]], name: str) -> str:
     return registry[name]["library"]
 
 
-def target_wrapped(estimator: Any, target_transform: str) -> Any:
-    """Wrap in ``TransformedTargetRegressor`` when a target transform is configured (FR-MOD-02)."""
-    if target_transform in (None, "none"):
-        return estimator
-    if target_transform == "log1p":
-        transformer = FunctionTransformer(np.log1p, np.expm1, check_inverse=False)
-    else:
-        transformer = PowerTransformer(method=target_transform)
-    return TransformedTargetRegressor(regressor=estimator, transformer=transformer, check_inverse=False)
-
-
 class ModelFactory:
     """Builds baseline, candidate and ensemble estimators with the current (static or tuned) parameters."""
 
     def __init__(self, cfg: dict[str, Any], registry: dict[str, dict[str, str]], random_state: int) -> None:
         self.modeling = cfg["modeling"]
+        self.task = task_for(cfg)
         self.registry = registry
         self.random_state = random_state
         self.candidates = {c["name"]: c for c in self.modeling["candidates"]}
@@ -109,13 +94,10 @@ class ModelFactory:
             return self.single(name)
         bases = [(base, self.single(base)) for base in spec["base_estimators"]]
         if spec["type"] == "voting":
-            return VotingRegressor(bases, weights=spec.get("weights"))
+            return self.task.voting(bases, spec.get("weights"))
         meta = spec["meta_estimator"]
-        return StackingRegressor(
-            bases, final_estimator=make_estimator(self.registry, meta["estimator"], meta.get("params", {}),
-                                                  self.random_state),
-            cv=KFold(INNER_CV_SPLITS, shuffle=True, random_state=self.random_state),
-            passthrough=bool(spec.get("passthrough", False)))
+        final = make_estimator(self.registry, meta["estimator"], meta.get("params", {}), self.random_state)
+        return self.task.stacking(bases, final, bool(spec.get("passthrough", False)), self.random_state)
 
     def libraries(self, name: str) -> list[str]:
         """Libraries a model depends on, for bundle metadata."""

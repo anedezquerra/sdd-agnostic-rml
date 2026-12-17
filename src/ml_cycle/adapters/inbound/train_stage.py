@@ -138,7 +138,7 @@ def _bundle(loaded: LoadedConfig, manifest: dict[str, Any], trainer: Trainer, re
             "timestamp": datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
             "config_snapshot": cfg, "hitl_overrides_sha256": (manifest.get("hitl") or {}).get("overrides_sha256"),
             "dataset_sha256": manifest.get("dataset_sha256"), "target": setup.target,
-            "target_range": result.target_range, "engine_version": __version__,
+            **result.target_metadata, "engine_version": __version__,
             "library_versions": library_versions,
             "metrics": {"cv": selection if cv else None,
                         "validation": None if cv else {m: v["mean"] for m, v in selection.items()}},

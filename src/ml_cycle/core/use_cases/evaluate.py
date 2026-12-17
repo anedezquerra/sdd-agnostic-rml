@@ -12,12 +12,16 @@ import numpy as np
 import pandas as pd
 
 from ml_cycle.core.domain import evaluation as ev
-from ml_cycle.core.domain.features import outlier_bounds, outlier_mask
 from ml_cycle.core.domain.metrics import CUSTOM_PREFIX, MetricSuite, Score
+from ml_cycle.core.use_cases.regression_diagnostics import (
+    RegressionDiagnostics,
+    regression_diagnostics,
+)
 from ml_cycle.core.use_cases.train import training_setup
 from ml_cycle.shared.errors import Notices
 
 TOP_FEATURES = 5
+DIAGNOSTICS = {"regression": regression_diagnostics}  # per task (ADR-010)
 
 
 @dataclass
@@ -44,6 +48,7 @@ class EvaluatedModel:
 
 @dataclass
 class EvaluationResult:
+    task: str
     models: list[EvaluatedModel]
     champion: EvaluatedModel
     metrics: list[str]
@@ -52,14 +57,11 @@ class EvaluationResult:
     interval_note: str | None
     n_resamples: int
     confidence_level: float
-    residuals: pd.DataFrame
+    diagnostics: RegressionDiagnostics
     importances: list[ev.Importance] | None
     shap: list[tuple[str, float]] | None
     shap_note: str | None
     top_features: list[str]
-    worst: pd.DataFrame
-    outside_count: int
-    target_range: dict[str, float]
     degradation: float | None
     selection_score: float
     selection_kind: str
@@ -81,6 +83,7 @@ class Evaluator:
         self.suite = suite
         self.notices = notices
         self.setup = training_setup(cfg)
+        self.task = self.setup.task
         self.random_state = int(cfg["project"]["random_state"])
         self.evaluation = cfg["evaluation"]
         self.primary = cfg["modeling"]["primary_metric"]
@@ -126,14 +129,14 @@ class Evaluator:
     def run(self, bundles: list[tuple[str, str, Any, dict[str, Any]]], test: pd.DataFrame,
             train_val: pd.DataFrame, cv_metrics: pd.DataFrame) -> EvaluationResult:
         target = self.setup.target
-        y_test, w_test = test[target].to_numpy(dtype=float), self._weights(test)
-        y_tv, w_tv = train_val[target].to_numpy(dtype=float), self._weights(train_val)
+        y_test, w_test = self.task.target_values(test[target]), self._weights(test)
+        y_tv, w_tv = self.task.target_values(train_val[target]), self._weights(train_val)
         models = []
         for name, role, pipeline, metadata in bundles:
             model = EvaluatedModel(name, role, pipeline, metadata)
-            model.y_pred = np.asarray(pipeline.predict(test[model.inputs]), dtype=float).ravel()
+            model.y_pred = self.task.predict(pipeline, test[model.inputs])
             model.test = self._scores(model, y_test, model.y_pred, w_test, "Test")
-            tv_pred = np.asarray(pipeline.predict(train_val[model.inputs]), dtype=float).ravel()
+            tv_pred = self.task.predict(pipeline, train_val[model.inputs])
             model.train_val = self._scores(model, y_tv, tv_pred, w_tv, "Train+Val")
             model.selection = self._selection(model, cv_metrics)
             models.append(model)
@@ -156,28 +159,21 @@ class Evaluator:
                              "distribution shift", model=champion.name, metric=self.primary,
                              degradation_pct=round(degradation, 4))
 
-        diagnostics = self.evaluation.get("residual_diagnostics", {})
+        wanted = self.evaluation.get("residual_diagnostics", {})
         importances = None
-        if diagnostics.get("compute_permutation_importance"):
+        if wanted.get("compute_permutation_importance"):
             importances = self._permutation(champion, test, y_test, w_test)
-        shap, shap_note = (self._shap(champion, test) if diagnostics.get("compute_shap") else (None, None))
+        shap, shap_note = (self._shap(champion, test) if wanted.get("compute_shap") else (None, None))
         top = self._top_features(champion, importances)
-        residuals = self._residuals(models, test, train_val, y_test, y_tv)
-        champion_rows = residuals[residuals["model_role"] == champion.role]
-        n_worst = int(diagnostics.get("top_n_worst_errors", 25))
-        worst = champion_rows.sort_values("abs_error", ascending=False, kind="stable").head(n_worst)
-        worst = worst[self.id_columns + ["y_true", "y_pred", "residual", "abs_error"]].copy()
-        for column in top:
-            worst[column] = test[column].reindex(worst.index % len(test)).to_numpy()
-        target_range = champion.metadata["target_range"]
+        diagnostics = DIAGNOSTICS[self.task.name](self.cfg, self.setup, models, champion, test, train_val,
+                                                  self.id_columns, top)
         bootstrap = self.evaluation.get("bootstrap", {})
         return EvaluationResult(
-            models=models, champion=champion, metrics=list(self.suite.names),
+            task=self.task.name, models=models, champion=champion, metrics=list(self.suite.names),
             greater_is_better=dict(self.suite.greater_is_better), intervals=intervals, interval_note=note,
             n_resamples=int(bootstrap.get("n_resamples", 1000)),
-            confidence_level=float(bootstrap.get("confidence_level", 0.95)), residuals=residuals,
-            importances=importances, shap=shap, shap_note=shap_note, top_features=top, worst=worst,
-            outside_count=int(champion_rows["outside_training_range"].sum()), target_range=target_range,
+            confidence_level=float(bootstrap.get("confidence_level", 0.95)), diagnostics=diagnostics,
+            importances=importances, shap=shap, shap_note=shap_note, top_features=top,
             degradation=degradation, selection_score=selection, selection_kind=selection_kind, n_test=len(test),
             id_columns=self.id_columns)
 
@@ -205,7 +201,7 @@ class Evaluator:
         n_features = champion.n_features
 
         def predict(X: pd.DataFrame) -> np.ndarray:
-            return np.asarray(champion.pipeline.predict(X), dtype=float).ravel()
+            return self.task.predict(champion.pipeline, X)
 
         def score(yt: np.ndarray, yp: np.ndarray, wt: np.ndarray | None) -> Score:
             return self.suite.score(self.primary, yt, yp, wt, n_features)
@@ -255,32 +251,3 @@ class Evaluator:
         if importances:
             return [i.column for i in importances][:TOP_FEATURES]
         return champion.inputs[:TOP_FEATURES]
-
-    def _residuals(self, models: list[EvaluatedModel], test: pd.DataFrame, train_val: pd.DataFrame,
-                   y_test: np.ndarray, y_tv: np.ndarray) -> pd.DataFrame:
-        n_bins = int(self.cfg.get("analytic_eda", {}).get("target_diagnostics", {}).get("quantile_bins", 10))
-        bins = ev.assign_bins(y_test, ev.target_bin_edges(y_tv, n_bins))
-        numeric = self.setup.numeric_raw_features
-        bounds = {c: outlier_bounds(pd.to_numeric(train_val[c], errors="coerce").to_numpy(dtype=float),
-                                    self.setup.outlier_cfg) for c in numeric}
-        outliers = outlier_mask(test, numeric, bounds).to_numpy() if numeric and self.setup.outlier_cfg else \
-            np.zeros(len(test), dtype=bool)
-        parts = []
-        for model in models:
-            frame = test[self.id_columns].reset_index(drop=True).copy()
-            frame["model_name"] = model.name
-            frame["model_role"] = model.role
-            frame["y_true"] = y_test
-            frame["y_pred"] = model.y_pred
-            for column, values in ev.residual_columns(y_test, model.y_pred).items():
-                frame[column] = values
-            frame["target_quantile_bin"] = bins
-            frame["outside_training_range"] = ev.outside_range(model.y_pred, model.metadata["target_range"])
-            frame["is_composite_outlier"] = outliers
-            parts.append(frame)
-        residuals = pd.concat(parts, ignore_index=True)
-        residuals["target_quantile_bin"] = residuals["target_quantile_bin"].astype("int16")
-        residuals["outside_training_range"] = residuals["outside_training_range"].astype(bool)
-        residuals["is_composite_outlier"] = residuals["is_composite_outlier"].astype(bool)
-        return residuals
-

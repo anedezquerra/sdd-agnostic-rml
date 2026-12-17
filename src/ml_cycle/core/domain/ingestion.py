@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from ml_cycle.core.domain.task import task_for
 from ml_cycle.shared.errors import Notices, PipelineError
 
 TRUE_TOKENS = {"true", "t", "yes", "y", "1"}
@@ -251,14 +252,7 @@ def _check_target(frame: pd.DataFrame, cfg: dict[str, Any], notices: Notices) ->
     y = frame[name]
     if y.nunique() == 1:
         raise PipelineError.of("E-ING-009", f"target {name} is constant ({y.iloc[0]})")
-    transform = target.get("target_transform", "none")
-    if transform == "box-cox" and (y <= 0).any():
-        raise PipelineError.of("E-ING-011", f"box-cox needs a strictly positive target; {name} has {int((y <= 0).sum())} values <= 0; consider yeo-johnson")
-    if transform == "log1p" and (y <= -1).any():
-        raise PipelineError.of("E-ING-011", "log1p needs target values > -1; consider yeo-johnson")
-    if y.nunique() < 10:
-        notices.add("W-ING-007", f"target {name} has only {y.nunique()} distinct values; regression may be inappropriate",
-                    variable=name, count=int(y.nunique()))
+    task_for(cfg).check_target(y, target, notices)
     return frame
 
 
