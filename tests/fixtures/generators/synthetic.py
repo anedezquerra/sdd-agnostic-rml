@@ -1,4 +1,4 @@
-"""Deterministic synthetic regression data (specs/data/contracts/synthetic-dataset.md)."""
+"""Deterministic synthetic regression and classification data (specs/data/contracts/synthetic-dataset.md)."""
 
 from __future__ import annotations
 
@@ -14,6 +14,8 @@ TIER_P = [0.4, 0.3, 0.2, 0.1]
 REGIONS = [f"R{i}" for i in range(1, 9)]
 START = pd.Timestamp("2024-01-01 00:00:00")
 TEMP_MEAN, TEMP_SD = 40.0, 15.0
+YIELD_MEAN, YIELD_SD = 1595.0, 306.0  # approximate, only used to scale the classification ground truth
+GRADES = ["A", "B", "C"]
 
 
 def _clean(n_rows: int, n_groups: int, random_state: int) -> pd.DataFrame:
@@ -80,6 +82,25 @@ def make_synthetic_regression(n_rows: int = 1000, n_groups: int = 50, random_sta
             frame["target_yield"] = np.exp((y - y.mean()) / y.std())
         else:
             raise ValueError(f"unknown defect switch {key!r}")
+    return frame
+
+
+def classification_probabilities(target_yield: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """True P(fail) per row and P(grade) per row and grade, from the regression target of the same rows."""
+    z = (target_yield - YIELD_MEAN) / YIELD_SD
+    fail = 1 / (1 + np.exp(-(2.5 * z - 2.2)))
+    scores = np.exp(np.column_stack([-2 * z, np.full(len(z), 0.5), 2 * z - 0.8]))
+    return fail, scores / scores.sum(axis=1, keepdims=True)
+
+
+def make_synthetic_classification(n_rows: int = 1000, n_groups: int = 50, random_state: int = 42) -> pd.DataFrame:
+    """The clean frame with a binary (`inspection_result`) and a three-class (`quality_grade`) target (ADR-010)."""
+    frame = _clean(n_rows, n_groups, random_state)
+    fail, grades = classification_probabilities(frame.pop("target_yield").to_numpy(dtype=float))
+    rng = np.random.default_rng(random_state + 2)
+    frame["inspection_result"] = np.where(rng.random(n_rows) < fail, "fail", "pass")
+    drawn = (rng.random(n_rows)[:, None] > grades.cumsum(axis=1)).sum(axis=1)
+    frame["quality_grade"] = np.array(GRADES)[np.minimum(drawn, len(GRADES) - 1)]
     return frame
 
 

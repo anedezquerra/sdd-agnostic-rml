@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from synthetic import make_inference_frame, make_synthetic_regression
+from sklearn.metrics import roc_auc_score
+from synthetic import (
+    classification_probabilities,
+    make_inference_frame,
+    make_synthetic_classification,
+    make_synthetic_regression,
+)
 
 COLUMNS = ["record_id", "event_timestamp", "entity_group_id", "sensor_temp_c", "near_event_pressure",
            "service_tier", "region_code", "post_inspection_notes", "target_yield"]
@@ -47,3 +53,26 @@ def test_inference_drift() -> None:
     base, drifted = make_inference_frame(), make_inference_frame(drift={"sensor_temp_c": 2.0})
     assert "target_yield" not in base.columns
     assert drifted["sensor_temp_c"].mean() - base["sensor_temp_c"].mean() > 20
+
+
+def test_classification_frame_is_deterministic_and_shares_the_features() -> None:
+    frame = make_synthetic_classification()
+    pd.testing.assert_frame_equal(frame, make_synthetic_classification())
+    assert list(frame.columns) == [*COLUMNS[:-1], "inspection_result", "quality_grade"]
+    regression = make_synthetic_regression()
+    for column in COLUMNS[:-1]:
+        assert (frame[column] == regression[column]).all()
+
+
+def test_classification_labels_follow_the_ground_truth() -> None:
+    for seed in (42, 7, 1):
+        frame = make_synthetic_classification(random_state=seed)
+        fail, grades = classification_probabilities(
+            make_synthetic_regression(random_state=seed)["target_yield"].to_numpy(dtype=float))
+        np.testing.assert_allclose(grades.sum(axis=1), 1.0)
+        assert set(frame["inspection_result"]) == {"pass", "fail"}
+        assert 0.18 < (frame["inspection_result"] == "fail").mean() < 0.32
+        shares = frame["quality_grade"].value_counts(normalize=True)
+        assert set(shares.index) == {"A", "B", "C"} and shares.min() > 0.15
+        # strong but imperfect signal: a score of 1.0 in a later test means leakage, not skill
+        assert 0.85 < roc_auc_score(frame["inspection_result"] == "fail", fail) < 0.96
