@@ -66,6 +66,14 @@ def test_strata_are_target_quantiles_or_none() -> None:
     assert target_bins(pd.Series([1.0] * 50 + [2.0]), 10, 10) is None
 
 
+@pytest.mark.parametrize(("rows", "merged"), [(80, [16] * 5), (90, [18] * 5), (70, [14] * 5), (50, [10] * 5),
+                                              (25, [10, 15]), (19, None)])
+def test_sparse_target_bins_merge_into_as_many_filled_bins_as_possible(rows: int, merged: list[int] | None) -> None:
+    """All ten quantile bins are below the minimum of 10: they pair up instead of collapsing into one."""
+    strata = target_bins(pd.Series(np.arange(float(rows))), 10, 10)
+    assert (None if strata is None else strata.value_counts().sort_index().tolist()) == merged
+
+
 @pytest.mark.parametrize(("transform", "wrapped"), [("none", False), ("log1p", True), ("yeo-johnson", True)])
 def test_wrap_applies_the_target_transform_and_predicts_on_the_original_scale(transform: str, wrapped: bool) -> None:
     X = pd.DataFrame({"x": np.arange(50.0)})

@@ -1,12 +1,14 @@
 """Matplotlib/seaborn renderer for planned EDA charts (FR-VIS-02, FR-VIS-03).
 
 Every figure uses the ``visual_eda.layout`` size, dpi, style and palette and is saved without timestamps,
-so the same rows produce the same bytes.
+so the same rows and ``random_state`` produce the same bytes.
 """
 
 from __future__ import annotations
 
 import io
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import matplotlib
@@ -144,6 +146,17 @@ def _subset(plan: ChartPlan, frame: pd.DataFrame) -> pd.DataFrame:
     return frame if plan.subsample is None else frame.iloc[plan.subsample]
 
 
+@contextmanager
+def _seeded(seed: int) -> Iterator[None]:
+    """Seed NumPy's global generator, which seaborn's jitter draws from, and restore it afterwards."""
+    state = np.random.get_state()
+    np.random.seed(seed % 2**32)
+    try:
+        yield
+    finally:
+        np.random.set_state(state)
+
+
 def _scatter_reg(fig: Any, plan: ChartPlan, frame: pd.DataFrame, palette: Any, _: str) -> None:
     x, y = plan.roles["x"][0], plan.roles["y"][0]
     ax = fig.add_subplot(1, 1, 1)
@@ -155,7 +168,8 @@ def _scatter_reg(fig: Any, plan: ChartPlan, frame: pd.DataFrame, palette: Any, _
         grid = np.linspace(data[x].min(), data[x].max(), 100)
         ax.plot(grid, slope * grid + intercept, color="black")
     else:
-        sns.regplot(data=data, x=x, y=y, ax=ax, color=palette[0], scatter_kws={"s": 8, "alpha": 0.5})
+        sns.regplot(data=data, x=x, y=y, ax=ax, color=palette[0], scatter_kws={"s": 8, "alpha": 0.5},
+                    seed=plan.seed)
     ax.set_xlabel(x)
     ax.set_ylabel(y)
 
@@ -167,7 +181,8 @@ def _boxplot_strip(fig: Any, plan: ChartPlan, frame: pd.DataFrame, palette: Any,
     data = pd.DataFrame({x: cap(frame[x], order), y: frame[y].astype(float)}).dropna()
     sns.boxplot(data=data, x=x, y=y, order=order, ax=ax, color=palette[0], showfliers=False)
     strip = data if plan.subsample is None else data.loc[data.index.intersection(frame.index[plan.subsample])]
-    sns.stripplot(data=strip, x=x, y=y, order=order, ax=ax, color="black", size=2, alpha=0.4)
+    with _seeded(plan.seed):
+        sns.stripplot(data=strip, x=x, y=y, order=order, ax=ax, color="black", size=2, alpha=0.4)
     ax.tick_params(axis="x", labelrotation=45)
 
 

@@ -14,7 +14,7 @@ Every case is a full run (validate, eda, train, evaluate, predict). Together the
 strategy, each target transform, CV and a validation set, tuning, sample weights, every ensemble type,
 target encoding, SHAP, each outlier action and the target warnings. Captured: exit codes, notices, the
 promotion, every Parquet artifact, the reports, bundle metadata, the inference audit and figure hashes.
-Two EDA plots with unseeded randomness are only checked for existence. Run identifiers, timestamps, paths and the hashes that depend on them are masked.
+Run identifiers, timestamps, paths and the hashes that depend on them are masked.
 """
 
 from __future__ import annotations
@@ -48,7 +48,6 @@ VOLATILE_METADATA = {"run_id", "timestamp", "dataset_sha256"}
 VOLATILE_AUDIT = {"run_id", "created_at", "model_bundle", "model_bundle_sha256", "source_run_id", "input_data",
                   "input_sha256"}
 TARGET = "target_yield"
-UNSEEDED_PLOTS = ("scatter_reg", "boxplot_strip")  # seaborn draws their band and jitter without a seed
 
 
 def _synthetic() -> Any:
@@ -156,8 +155,7 @@ def _collect(project: Path, bundles: list[Path]) -> dict[str, Any]:
             elif path.suffix == ".md":
                 out[name] = _masked(path.read_text(encoding="utf-8"))
             else:
-                unseeded = path.stem.split("-", 4)[-1].startswith(UNSEEDED_PLOTS)
-                out[name] = "drawn" if unseeded else hashlib.sha256(path.read_bytes()).hexdigest()
+                out[name] = hashlib.sha256(path.read_bytes()).hexdigest()
     for path in sorted((project / "artifacts/manifests").glob("*-run-manifest.json")):
         manifest = json.loads(path.read_text(encoding="utf-8"))
         kind = manifest.get("kind", "training")

@@ -121,6 +121,13 @@ Feature: Isolated, leakage-safe partitioning
     And the split was made at random
 
   @FR-MOD-01
+  Scenario: Small datasets keep a stratified split
+    Given the synthetic regression dataset with 80 rows
+    And the split strategy is "stratified_binned" and CV is disabled
+    When the pipeline runs with stage "validate"
+    Then the run records no warning "W-PRT-004"
+
+  @FR-MOD-01
   Scenario: Declared but unused groups are flagged
     Given the split strategy is "random" and the CV method is "kfold" with 5 splits
     When the pipeline runs with stage "validate"

@@ -85,6 +85,7 @@ VALIDATE_SCENARIOS: dict[str, list[str]] = {
     "partitioning.feature": [
         "Partitions are created by the validate stage",
         "Stratification falls back to random when bins cannot be formed",
+        "Small datasets keep a stratified split",
         "Declared but unused groups are flagged",
         "Group k-fold after a random split is allowed with a warning",
         "Tampered partitions are detected before use",

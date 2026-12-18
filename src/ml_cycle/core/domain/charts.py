@@ -37,6 +37,7 @@ class ChartPlan:
     rendering: str = "standard"  # or a FALLBACK_RENDERING value
     subsample: np.ndarray | None = None  # positional rows drawn for the fallback layer
     categories: dict[str, list[str]] = field(default_factory=dict)  # capped category axis per role
+    seed: int = 0  # random_state, for strip jitter and regression bands
 
     @property
     def names(self) -> list[str]:
@@ -116,6 +117,7 @@ def plan_charts(frame: pd.DataFrame, kinds: dict[str, str], cfg: dict[str, Any],
     limit = int(visual.get("layout", {}).get("max_plot_rows", 50000))
     plans = declared_charts(visual)
     for plan in plans:
+        plan.seed = random_state
         problems = []
         for role, names in plan.roles.items():
             row = matrix.get((plan.plot_type, role))

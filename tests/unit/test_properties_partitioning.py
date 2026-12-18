@@ -6,7 +6,8 @@ the compatibility table allows must keep these guarantees, whatever the data:
 * Train, Validation and Test are disjoint, cover every row, are non-empty and are reproducible;
 * a group never appears in two partitions, nor in two CV folds (group split, group k-fold);
 * with a temporal split, every Train/Validation row is strictly earlier than every Test row, and
-  time-series folds never validate on rows older than the rows before them.
+  time-series folds never validate on rows older than the rows before them;
+* target bins hold enough rows, and stratification is given up only when two such bins are impossible.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from ml_cycle.core.domain.partitioning import CV_FOLD, partition
+from ml_cycle.core.domain.task import target_bins
 from ml_cycle.shared.config.loader import GENERATED
 from ml_cycle.shared.errors import Notices
 
@@ -123,6 +125,31 @@ def test_allowed_split_and_cv_combinations_never_leak(split: str, cv_method: str
         assert parts.train.groupby("group")[CV_FOLD].nunique().max() == 1, "a group straddles two folds"
     if split == "temporal":
         _check_temporal(parts)
+
+
+@PROFILE
+@given(frame=datasets(), n_bins=st.integers(2, 20), min_count=st.integers(2, 60))
+def test_target_bins_are_filled_and_dropped_only_when_two_are_impossible(frame: pd.DataFrame, n_bins: int,
+                                                                         min_count: int) -> None:
+    y = frame["y"]
+    unmerged, bins = target_bins(y, n_bins, 1), target_bins(y, n_bins, min_count)
+    assert unmerged is not None
+    below = unmerged.value_counts().sort_index().cumsum().iloc[:-1]  # rows under every possible cut
+    two_possible = bool(((below >= min_count) & (len(y) - below >= min_count)).any())
+    assert (bins is not None) is two_possible
+    if bins is not None:
+        assert bins.value_counts().min() >= min_count
+        assert bins.loc[y.sort_values().index].is_monotonic_increasing, "a bin is not a range of target values"
+
+
+@PROFILE
+@given(frame=datasets(), seed=st.integers(0, 10_000), test_size=st.sampled_from([0.02, 0.05, 0.9]))
+def test_a_stratified_split_works_with_a_very_small_or_large_test_size(frame: pd.DataFrame, seed: int,
+                                                                       test_size: float) -> None:
+    cfg = _cfg("stratified_binned", "kfold", seed, test_size, 0.2)
+    cfg["partitioning"]["stratify_bins"] = 20
+    cfg["partitioning"]["cv_strategy"]["enabled"] = False
+    _check_disjoint_cover(partition(frame, cfg, Notices()), frame)
 
 
 def test_the_compatibility_table_allows_each_strategy_at_least_once() -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -50,7 +51,8 @@ def _split(frame: pd.DataFrame, fraction: float, cfg: dict[str, Any], notices: N
         stratify = None
         if strategy == task.stratified_split:
             n_splits = part.get("cv_strategy", {}).get("n_splits", 5)
-            stratify = task.strata(frame[_target_name(cfg)], part, 2 * max(n_splits, 2))
+            on_both_sides = math.ceil(1 / min(fraction, 1 - fraction))  # never more strata than rows on either side
+            stratify = task.strata(frame[_target_name(cfg)], part, max(2 * max(n_splits, 2), on_both_sides))
             if stratify is None:
                 notices.add("W-PRT-004", f"{label}: fewer than 2 target bins after merging; split made at random")
         rest_idx, held_idx = train_test_split(np.arange(len(frame)), test_size=fraction, random_state=seed,
