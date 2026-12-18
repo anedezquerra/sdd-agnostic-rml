@@ -69,21 +69,27 @@ class Task(Protocol):
 
 
 def target_bins(y: pd.Series, n_bins: int, min_count: int) -> pd.Series | None:
-    """Quantile bins of the target; sparse bins merge into a neighbour. None when fewer than 2 bins remain."""
+    """Quantile bins of the target, merged upwards until each holds ``min_count`` rows (FR-MOD-01).
+
+    Closing a bin as soon as it is full gives as many full bins as the quantiles allow, so None (fewer than
+    2 bins) means that no two full bins exist.
+    """
     if y.nunique() < 2:
         return None
     edges = np.unique(np.quantile(y.to_numpy(dtype=float), np.linspace(0, 1, n_bins + 1)))
     if len(edges) < 3:
         return None
     codes = pd.Series(np.searchsorted(edges[1:-1], y.to_numpy(), side="right"), index=y.index)
-    counts = codes.value_counts().sort_index()
-    while len(counts) > 1 and counts.min() < min_count:
-        small = counts.idxmin()
-        position = list(counts.index).index(small)
-        neighbour = counts.index[position - 1] if position > 0 else counts.index[position + 1]
-        codes = codes.replace(small, neighbour)
-        counts = codes.value_counts().sort_index()
-    return codes if len(counts) >= 2 else None
+    merged: dict[int, int] = {}
+    current, rows = 0, 0
+    for code, count in codes.value_counts().sort_index().items():
+        if rows >= min_count:
+            current, rows = current + 1, 0
+        merged[code] = current
+        rows += count
+    if rows < min_count:  # the remainder joins the last full bin
+        merged = {code: min(group, max(current - 1, 0)) for code, group in merged.items()}
+    return codes.map(merged) if len(set(merged.values())) >= 2 else None
 
 
 class RegressionTask:

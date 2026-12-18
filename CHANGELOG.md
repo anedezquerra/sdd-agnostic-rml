@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Specifications (`specs/`)
 - ADR-010 (classification task types): binary, multi-class and multi-target classification will join the engine through a declared `project.task_type`, in additive contract versions, with the decision threshold never chosen on Test. The specification's non-goals, index and glossary follow. Nothing is implemented yet and the contract stays 2.6.
 - `classification-metric-definitions.md`: formulas, undefined cases and worked examples for the planned classification metrics, checked against scikit-learn by `tests/contract/test_classification_metrics.py`.
+- FR-MOD-01: sparse target bins merge from the lowest up into as many filled bins as possible, and a stratum always has enough rows for both sides of the split. FR-VIS-02 and NFR-REPRO: strip jitter and regression confidence bands follow `random_state`. No contract change.
 - `synthetic-dataset.md`: a classification variant of the synthetic data, implemented as `make_synthetic_classification`.
 - SEC-04 (threat model): a path that resolves outside its configured directory is `E-IO-001` and nothing is written. `error-policy.csv`: `E-IO-001` also covers an artifact path outside its directory, is detected in any stage and cites SEC-04.
 - `features/README.md`: the tag table lists `@NFR-<area>` and the topic tags, and every tag must match it (checked).
@@ -15,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - New decision table `specs/behavior/matrices/deprecated-keys.csv` (deprecated key path, replacement and the major version that removes it), copied into the engine by `make codegen`. ADR-008 §4 now names it. The table is empty: the current contract deprecates no key.
 
 ### Implementation (`src/ml_cycle/`)
+- Stratification on small datasets (FR-MOD-01): sparse target bins no longer collapse into one, which made the split random with `W-PRT-004` below about 100 rows although two or more bins were possible. A `test_size` or `validation_size` too small for one row per bin now gives fewer bins instead of a scikit-learn `ValueError`. Partitions change only for datasets where bins are merged; with 10 bins and 5 folds, 100 evenly spread rows per split or more are unaffected.
+- `scatter_reg` and `boxplot_strip` charts are drawn with `random_state`, so identical runs give identical image files.
 - Task interface (ADR-010 section 2): what depends on the kind of prediction moved from the stages into `core/domain/task.py`, with regression as its only implementation; residual diagnostics and their report sections are modules of their own. No behaviour change: five full runs give identical notices, scores, predictions, reports and bundles before and after.
 - Every artifact write is checked against its configured directory (SEC-04): `atomic_write_bytes` and `atomic_write_parquet` take the directory as a required argument and refuse, with `E-IO-001` and nothing written, a path that resolves outside it, following symlinks. Reports, figures, model bundles and sidecars, Parquet files, manifests and the inference audit all name their directory; strict mypy makes a missing one a type error.
 - Estimator-library lists come from `estimator-registry.csv` instead of hand-kept copies: the run manifest's tracked packages and the predict stage's library-version check (`W-PRD-006`) cover every registry library, and SHAP's tree explainer is used for the registry's tree-based scikit-learn estimators. The leakage audit lists every `I-LEAK-*` and `W-LEAK-*` code of `error-policy.csv`. EDA reuses the feature kinds of preprocessing (without `datetime`). No behaviour change: every derived list equals the one it replaces.
@@ -22,7 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A key-function type error in `config_rules.py` is fixed so the package passes mypy.
 
 ### Tooling
-- `tools/scripts/regression_reference.py`: runs five regression cases with two versions of the engine and compares every result exactly, to prove that a refactoring changes nothing.
+- `tools/scripts/regression_reference.py`: runs five regression cases with two versions of the engine and compares every result exactly, to prove that a refactoring changes nothing. All charts are compared by content.
 - `make check` runs lint, typecheck, architecture, spec-lint and the test guard in one command.
 - `tests/e2e/test_cli_e2e.py`: the engine run as a separate process (exit codes 0, 1 and 2, the manifest, artifacts and log) and a built wheel checked for every module and the generated specifications; part of `make coverage`, so CI runs it on Python 3.11 to 3.13. The wheel builds without build isolation when setuptools is installed and with it otherwise (Python 3.12+ environments do not ship setuptools).
 - The tool scripts no longer change `sys.path`: `config_semantics.py` imports the installed engine, and `validate_specs.py` and `intake_to_config.py` load their sibling modules by path.
