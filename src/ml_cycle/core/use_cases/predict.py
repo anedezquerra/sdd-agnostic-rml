@@ -16,6 +16,7 @@ import pandas as pd
 
 from ml_cycle.core.domain.ingestion import _coerce, _normalize_sentinels
 from ml_cycle.core.domain.profiles import population_stability
+from ml_cycle.core.domain.task import task_for
 from ml_cycle.shared.errors import Notices, PipelineError
 
 ROW_INDEX = "row_index"
@@ -71,6 +72,7 @@ class Predictor:
         self.schema: list[dict[str, Any]] = bundle["input_schema"]
         self.meta: dict[str, Any] = bundle["metadata"]
         self.cfg: dict[str, Any] = self.meta["config_snapshot"]
+        self.task = task_for(self.cfg)
         self.unknown_policy = prediction_cfg.get("unknown_columns", "ignore")
         self.psi_warning = float(prediction_cfg.get("drift_psi_warning", 0.25))
 
@@ -195,14 +197,7 @@ class Predictor:
                                    f"{shown}{' …' if len(bad) > SHOWN_ROWS else ''}", row_index=shown, count=len(bad))
 
         self._drift(X, audit)
-        target_range = self.meta["target_range"]
-        outside = (y_pred < float(target_range["min"])) | (y_pred > float(target_range["max"]))
-        share = float(outside.mean())
-        audit["extrapolation_share"] = share
-        if outside.any():
-            self.notices.add("I-PRD-001", f"{share:.1%} of the predictions ({int(outside.sum())} of {len(y_pred)}) "
-                                          f"fall outside the training target range [{target_range['min']}, "
-                                          f"{target_range['max']}]", share=share, count=int(outside.sum()))
+        audit.update(self.task.audit_predictions(y_pred, self.meta, self.notices))
         bundle_versions = {lib: v for lib, v in (self.meta.get("library_versions") or {}).items()
                            if lib in ("scikit-learn", "lightgbm", "xgboost", "catboost", "ngboost")}
         compared = {lib: runtime_versions.get(lib) for lib in bundle_versions}
@@ -218,7 +213,8 @@ class Predictor:
         predictions = pd.DataFrame({ROW_INDEX: np.arange(len(X), dtype=np.int64)})
         for column in prepared.ids.columns:
             predictions[column] = prepared.ids[column].to_numpy()
-        predictions["prediction"] = y_pred
+        for column, values in self.task.prediction_columns(y_pred).items():
+            predictions[column] = values
         predictions["model_name"] = str(self.meta["model_name"])
         predictions["source_run_id"] = str(self.meta["run_id"])
         predictions["had_out_of_range"] = prepared.had_out_of_range

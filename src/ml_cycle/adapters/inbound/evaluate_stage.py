@@ -14,7 +14,7 @@ from typing import Any
 import pandas as pd
 
 from ml_cycle import __version__
-from ml_cycle.adapters.outbound import charts as renderer
+from ml_cycle.adapters.inbound import regression_report
 from ml_cycle.adapters.outbound import reports
 from ml_cycle.adapters.outbound.bundles import load_bundle
 from ml_cycle.adapters.outbound.files import atomic_write_bytes
@@ -26,6 +26,7 @@ from ml_cycle.shared.config.loader import GENERATED, LoadedConfig, import_module
 from ml_cycle.shared.errors import Finding, Notices, PipelineError
 from ml_cycle.shared.telemetry import DailyLog
 
+TASK_REPORTS = {"regression": regression_report}  # artifact, plots and report sections per task (ADR-010)
 EVALUATED_ROLES = ("baseline", "champion", "baseline_champion")
 
 
@@ -65,14 +66,16 @@ def run_evaluate_stage(loaded: LoadedConfig, manifest: dict[str, Any], entry: di
     log.event("INFO", "models evaluated", run_id=run_id, stage="evaluate",
               context={"models": [m.name for m in result.models], "test_rows": result.n_test})
 
-    residuals = result.residuals.copy()
-    writer.write_frame("test_residuals", "test-residuals", residuals)
+    task_report = TASK_REPORTS[result.task]
+    rows = result.diagnostics.frame
+    kind, dataset_name = task_report.ARTIFACT
+    writer.write_frame(kind, dataset_name, rows.copy())
     layout = cfg.get("visual_eda", {}).get("layout", {})
-    champion_rows = residuals[residuals["model_role"] == result.champion.role]
+    champion_rows = rows[rows["model_role"] == result.champion.role]
     figures: dict[str, Path] = {}
-    for title, slug in renderer.DIAGNOSTICS.items():
+    for title, slug in task_report.PLOTS.items():
         path = loaded.paths["figures_dir"] / f"{run_id}-{slug}.{layout.get('format', 'png')}"
-        data = renderer.render_diagnostic(slug, champion_rows, layout)
+        data = task_report.render_plot(slug, champion_rows, layout)
         entry["artifacts"].append({"kind": "figure", "path": str(path), "sha256": atomic_write_bytes(path, data, directory=loaded.paths["figures_dir"])})
         figures[title] = path
     report = evaluation_report(loaded, manifest, cfg, result, notices, figures)
@@ -183,17 +186,7 @@ def evaluation_report(loaded: LoadedConfig, manifest: dict[str, Any], cfg: dict[
         plots.append(f"### {title}\n\n![{esc(title)}]({link})")
     sections.append("## 3. Diagnostic Plots\n\n" + "\n\n".join(plots))
 
-    worst = result.worst
-    headers = ["Rank", *[esc(c) for c in result.id_columns], "y\\_true", "y\\_pred", "Residual", "Absolute error",
-               *[esc(c) for c in result.top_features]]
-    rows = []
-    for rank, (_, row) in enumerate(worst.iterrows(), start=1):
-        rows.append([str(rank), *[esc(row[c]) for c in result.id_columns], fmt(row["y_true"]), fmt(row["y_pred"]),
-                     fmt(row["residual"]), fmt(row["abs_error"]), *[_value(row[c]) for c in result.top_features]])
-    source = ("permutation importance" if result.importances else "input order (permutation importance disabled)")
-    sections.append("## 4. Worst Errors\n\n" + (reports.table(headers, rows) if rows else "No Test rows.")
-                    + f"\n\nThe {reports.count(len(rows))} champion Test rows with the largest absolute error. Feature "
-                    f"columns are the {len(result.top_features)} most important raw inputs by {source}.")
+    sections.append(TASK_REPORTS[result.task].errors_section(result))
 
     if result.importances is None:
         importance = "Permutation importance is disabled (compute\\_permutation\\_importance is false)."
@@ -209,20 +202,9 @@ def evaluation_report(loaded: LoadedConfig, manifest: dict[str, Any], cfg: dict[
         importance += "\n\n" + esc(result.shap_note)
     sections.append("## 5. Feature Importance\n\n" + importance)
 
-    share = 100.0 * result.outside_count / result.n_test if result.n_test else 0.0
-    sections.append("## 6. Extrapolation\n\n" + (
-        f"{reports.pct(share)} of the champion's Test predictions ({reports.count(result.outside_count)} of "
-        f"{reports.count(result.n_test)}) fall outside the training target range [{fmt(result.target_range['min'])}, "
-        f"{fmt(result.target_range['max'])}]."))
+    sections.append(TASK_REPORTS[result.task].range_section(result))
 
     leakage: list[Finding] = [f for f in loaded.notices.items if f.code in reports.LEAKAGE_CODES]
     sections.append(reports.leakage_section(leakage))
     sections.append(reports.notices_section(notices.items))
     return "\n\n".join(sections) + "\n"
-
-
-def _value(value: Any) -> str:
-    if isinstance(value, float):
-        return "n/a" if value != value else reports.metric(value)
-    return reports.escape(value)
-

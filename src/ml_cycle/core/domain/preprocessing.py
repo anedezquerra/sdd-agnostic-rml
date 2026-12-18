@@ -236,11 +236,11 @@ def onehot_name(feature: str, category: Any) -> str:
     return f"{feature}__{category}"
 
 
-def _categorical_steps(spec: FeatureSpec, random_state: int) -> list[tuple[str, Any]]:
+def _categorical_steps(spec: FeatureSpec, random_state: int, target_type: str) -> list[tuple[str, Any]]:
     steps: list[tuple[str, Any]] = [("clean", CategoryCleaner(spec.imputation, spec.fill_value,
                                                               spec.rare_category_min_freq))]
     if spec.encoding == "target":
-        steps.append(("encode", TargetEncoder(target_type="continuous", random_state=random_state)))
+        steps.append(("encode", TargetEncoder(target_type=target_type, random_state=random_state)))
     elif spec.encoding == "frequency":
         steps.append(("encode", FrequencyEncoder()))
     else:
@@ -257,14 +257,17 @@ class FeatureBuilder(BaseEstimator, TransformerMixin):  # type: ignore[misc]
         add_missing_indicators: Add ``<feature>__missing`` for features with missing training values.
         winsorize: Outlier configuration when ``training_action`` is ``winsorize``, else None.
         random_state: Seed for target encoding's internal cross-fitting.
+        target_type: Kind of target for target encoding, as scikit-learn's ``TargetEncoder`` names it.
     """
 
     def __init__(self, specs: list[FeatureSpec] | None = None, add_missing_indicators: bool = False,
-                 winsorize: dict[str, Any] | None = None, random_state: int = 0) -> None:
+                 winsorize: dict[str, Any] | None = None, random_state: int = 0,
+                 target_type: str = "continuous") -> None:
         self.specs = specs
         self.add_missing_indicators = add_missing_indicators
         self.winsorize = winsorize
         self.random_state = random_state
+        self.target_type = target_type
 
     def fit(self, X: pd.DataFrame, y: Any = None) -> FeatureBuilder:
         self.fit_transform(X, y)
@@ -281,7 +284,7 @@ class FeatureBuilder(BaseEstimator, TransformerMixin):  # type: ignore[misc]
         for index, spec in enumerate(kept):  # step names are positional: feature names may contain "__"
             if spec.kind == "numerical" and spec.imputation in JOINT_IMPUTERS:
                 continue
-            steps = (_categorical_steps(spec, self.random_state) if spec.kind == "categorical"
+            steps = (_categorical_steps(spec, self.random_state, self.target_type) if spec.kind == "categorical"
                      else _numeric_steps(spec, self.winsorize))
             transformers.append((f"feature_{index}", Pipeline(steps), [spec.name]))
             self.step_of_[spec.name] = f"feature_{index}"
