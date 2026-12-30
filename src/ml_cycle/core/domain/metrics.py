@@ -1,6 +1,6 @@
-"""Built-in and custom regression metrics (FR-EVL-04, FR-EVL-02; specs/ai/evals/metric-definitions.md).
+"""Built-in and custom metrics (FR-EVL-04, FR-EVL-02; specs/ai/evals/metric-definitions.md).
 
-Every metric works on the original target scale, honours sample weights (except ``max_error``) and
+Classification formulas are in ``classification_metrics.py``. Every metric works on the original target scale, honours sample weights (except ``max_error``) and
 reports undefined cases as ``NaN`` with a reason instead of raising, so callers decide whether an
 undefined value is fatal (selection: E-TRN-002) or a notice (W-EVL-006).
 """
@@ -16,6 +16,10 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+from ml_cycle.core.domain.classification_metrics import NAMES as BINARY_METRICS
+from ml_cycle.core.domain.classification_metrics import binary_score
+from ml_cycle.core.domain.task import LABEL_THRESHOLD, task_for
 
 DIRECTION_TABLE = "specs/behavior/matrices/metric-direction.csv"
 CUSTOM_PREFIX = "custom:"
@@ -84,8 +88,8 @@ def builtin_score(metric: str, y_true: Any, y_pred: Any, sample_weight: Any = No
 
     Args:
         metric: Built-in metric name.
-        y_true: Observed target, original scale.
-        y_pred: Predictions, original scale.
+        y_true: Observed target, original scale; 1 (positive) and 0 for a binary metric.
+        y_pred: Predictions, original scale; probabilities of the positive class for a binary metric.
         sample_weight: Row weights, or None for unit weights.
         n_features: Columns of the transformed feature matrix (``adjusted_r2`` only).
         huber_delta: Huber threshold in target units.
@@ -96,6 +100,8 @@ def builtin_score(metric: str, y_true: Any, y_pred: Any, sample_weight: Any = No
     y = np.asarray(y_true, dtype=float)
     yhat = np.asarray(y_pred, dtype=float)
     w = np.ones_like(y) if sample_weight is None else np.asarray(sample_weight, dtype=float)
+    if metric in BINARY_METRICS:
+        return Score(*binary_score(metric, y, yhat, w, LABEL_THRESHOLD))
     r = y - yhat
     if metric == "mse":
         return Score(_wmean(r**2, w))
@@ -142,6 +148,7 @@ class MetricSuite:
     greater_is_better: dict[str, bool]
     custom: dict[str, tuple[Callable[..., Any], dict[str, Any]]]
     huber_delta: float = 1.0
+    plugin_values: Callable[[np.ndarray], np.ndarray] | None = None  # predictions as plugins take them
 
     def score(self, metric: str, y_true: Any, y_pred: Any, sample_weight: Any = None,
               n_features: int | None = None) -> Score:
@@ -150,8 +157,11 @@ class MetricSuite:
             return builtin_score(metric, y_true, y_pred, sample_weight, n_features=n_features,
                                  huber_delta=self.huber_delta)
         fn, kwargs = self.custom[metric]
+        predicted = np.asarray(y_pred, dtype=float)
+        if self.plugin_values is not None:
+            predicted = self.plugin_values(predicted)
         try:
-            value = fn(np.asarray(y_true, dtype=float), np.asarray(y_pred, dtype=float), **kwargs)
+            value = fn(np.asarray(y_true, dtype=float), predicted, **kwargs)
         except Exception as exc:  # plugin code; policy decided by the caller (W-PLG-001 / E-PLG-004)
             return _undefined(f"{metric} raised {exc.__class__.__name__}: {exc}")
         if isinstance(value, np.ndarray) and value.shape == ():
@@ -177,4 +187,5 @@ def metric_suite(cfg: dict[str, Any], root: Path, custom_module: Any | None) -> 
     selection = [modeling["primary_metric"]] + ([modeling["tie_breaker_metric"]] if modeling.get("tie_breaker_metric") else [])
     names = list(dict.fromkeys(selection + list(evaluation.get("builtin_metrics", []))
                                + [CUSTOM_PREFIX + m["name"] for m in evaluation.get("custom_metrics", [])]))
-    return MetricSuite(names, directions, custom, float(evaluation.get("huber_delta", 1.0)))
+    return MetricSuite(names, directions, custom, float(evaluation.get("huber_delta", 1.0)),
+                       task_for(cfg).plugin_values)

@@ -11,7 +11,7 @@ E-CFG-007,error,validate,"Reference to an undeclared variable (visual_eda, tempo
 E-CFG-008,error,validate,"split_strategy / cv_strategy.method combination marked error in split-cv-compatibility.csv, or temporal_column not datetime, or group_column not type group",Exit 1,FR-MOD-01
 E-CFG-009,error,validate,primary_metric or tie_breaker_metric is custom:<name> and <name> is not declared in evaluation.custom_metrics,Exit 1,FR-EVL-02
 E-CFG-011,error,validate,estimator name is not in the allow-listed estimator registry,Exit 1; list supported names,FR-CFG-05 SEC-07
-E-CFG-012,error,validate,A variable uses an option or dependency its type does not allow per variable-option-compatibility.csv,Exit 1; name variable and option,FR-CFG-04
+E-CFG-012,error,validate,"A variable uses an option or dependency its type does not allow per variable-option-compatibility.csv, or the target type or target_transform does not fit the task per task-compatibility.csv",Exit 1; name variable and option,FR-CFG-04
 E-CFG-013,error,validate,A key in a candidate's params or search_spaces is not a parameter of its estimator,Exit 1; list valid parameters,FR-CFG-05
 E-CFG-014,error,validate|train,No feature remains in X after leakage stripping and exclusions (re-checked after HITL merge),Exit 1,FR-ING-02 FR-HITL-03
 E-CFG-015,error,validate,project.config_version is not supported by the engine (different major or higher minor),Exit 1; report supported version,FR-CFG-03
@@ -20,8 +20,10 @@ E-CFG-017,error,validate,A candidate's params set the estimator's seed parameter
 E-CFG-018,error,validate,"An estimator is used in a role its registry entry does not allow, or does not support sample weights while a sample_weight variable is declared",Exit 1; name estimator and reason,FR-CFG-05
 E-CFG-019,error,validate,"A derived feature's inputs, input types, arity or params do not match its operation in derived-feature-operations.csv",Exit 1; name feature and rule,FR-FE-01
 E-CFG-020,error,validate,A derived feature uses an input defined later in derived_features (including cycles),Exit 1; name feature and input,FR-FE-01
+E-CFG-021,error,validate,"A setting does not fit project.task_type: split strategy, CV method, metric, estimator, class_weight or positive_class",Exit 1; name the setting and the task,FR-TSK-01 FR-TSK-02
 W-CFG-001,warning,validate,tie_breaker_metric equals primary_metric,Continue; ties fall through to candidate order,FR-CFG-04
 W-CFG-002,warning,validate,The configuration uses a deprecated key,Continue; name the replacement and the version that removes it,FR-VER-02
+W-CFG-003,warning,validate,accuracy is the primary_metric of a classification task,Continue; recommend pr_auc,FR-TSK-01
 E-IO-001,error,any,"An output directory cannot be created or written, or an artifact path resolves outside its configured directory",Exit 1; name the directory; nothing is written,FR-CFG-01 SEC-04
 E-LEAK-001,error,validate,independent variable with acquisition_time near_target and allow_near_target_in_training not true,Exit 1; no data is read,FR-ING-02
 E-LEAK-002,error,validate,A derived feature has the target or an after_target variable among its (direct or indirect) inputs,Exit 1; no data is read,FR-FE-03
@@ -48,7 +50,10 @@ E-ING-010,error,validate,"sample_weight has missing, non-finite or negative valu
 E-ING-011,error,validate,Target values incompatible with target_transform (box-cox with value <= 0; log1p with value <= -1),Exit 1; suggest yeo-johnson,FR-ING-06
 E-ING-012,error,validate,An onehot variable has more Train+Val categories than max_onehot_categories after rare grouping,Exit 1; suggest rare_category_min_freq or another encoding,FR-ING-08
 E-ING-013,error,validate,Missing values in the group_column or temporal_column used for splitting,Exit 1; report count,FR-ING-07
+E-ING-014,error,validate,A classification target has a label outside its declared categories or an unparseable boolean value,Exit 1; list the labels and their count,FR-TSK-02
+E-ING-015,error,validate,A binary target does not have exactly two classes or lacks its positive_class,Exit 1; list the classes found,FR-TSK-02
 E-PRT-001,error,validate,"A partition or CV fold would be empty, or there are fewer groups than test/validation splits or n_splits require",Exit 1,FR-MOD-01
+E-PRT-002,error,validate,A class is absent from the Test partition or from the training rows of a fold,Exit 1; name the class and its row count,FR-TSK-03
 W-PRT-001,warning,validate,split/CV combination marked warn in split-cv-compatibility.csv,Continue; note in training report,FR-MOD-01
 W-PRT-002,warning,validate,cv_strategy.enabled is true and validation_size is non-zero,Ignore validation_size,FR-MOD-01
 W-PRT-003,warning,validate,A group variable is declared but neither split_strategy nor cv_strategy uses groups,Continue; rows of one group may appear in several partitions,FR-MOD-01 §1.4

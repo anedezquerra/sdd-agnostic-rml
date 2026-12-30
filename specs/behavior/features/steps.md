@@ -66,6 +66,8 @@ Run aliases such as `"R1"` name runs created earlier in the same scenario or its
 | :--- | :--- |
 | `the synthetic regression dataset` | Generator defaults (1000 rows, 50 groups, seed 42). |
 | `the synthetic regression dataset with {int} rows` | |
+| `the synthetic binary dataset` | `make_synthetic_classification` without `quality_grade`. |
+| `only {int} row has the {string} label {string}` | Every other row gets the other label. |
 | `the synthetic regression dataset with {int} rows and {int} groups in {string}` | |
 | `the synthetic regression dataset saved as {string}` | File format `csv`, `parquet` or `xlsx`. |
 | `the column {string} contains the raw value {value} in {int} (row\|rows)` | Writes raw values into the input file, adding the column if absent; `"inf"` writes alternating `inf`/`-inf`. |
@@ -358,6 +360,12 @@ Run aliases such as `"R1"` name runs created earlier in the same scenario or its
 | `the cv metrics contain rows with model_role {string} for every fold` | |
 | `the cv metrics show fit_status {string} for {string}` | |
 | `the cv metrics still report the per-fold selection scores` | |
+| `the mean {string} of the champion in the cv metrics is at least {number}` | |
+| `the mean {string} of {string} in the cv metrics is at least {number}` | |
+| `every persisted bundle gives probabilities between 0 and 1` | On the Test partition's rows. |
+| `every persisted bundle records the classes {list} with positive class {string}` | |
+| `the share of {string} rows in the test partition and in every CV fold is within {int} percentage points of the full dataset` | |
+| `the training report says that class weights shift the probabilities` | |
 | `{string} is not ranked for promotion` | |
 | `{string} is the top-ranked candidate` | |
 | `the lift is ({number}\|undefined)` | |

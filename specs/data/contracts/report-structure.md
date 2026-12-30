@@ -26,7 +26,7 @@ The three Markdown reports (FR-RPT-01) have fixed sections, in a fixed order, wi
 ## Training report (`<run_id>-training-report.md`)
 1. `## 1. Decision`: champion name and role, primary metric, baseline score, top-candidate score, lift and threshold, naive score, the promotion sentence.
 2. `## 2. HITL Overrides`: table `Key`, `Before`, `After`, or "No HITL overrides were applied."
-3. `## 3. Partitioning`: strategy, CV method, row counts per partition or fold, merged bins or fallbacks.
+3. `## 3. Partitioning`: strategy, CV method, row counts per partition or fold, merged bins or fallbacks; for a classification task also the Train+Val rows per class, the positive class and the class weighting, with a sentence that class weights shift the probabilities when they are used.
 4. `## 4. Preprocessing`: derived features (name, operation, inputs, inherited acquisition time, invalid values counted), then per variable or derived feature the imputer, scaler or encoder used (including defaults), generated features count, dropped constant features.
 5. `## 5. Leaderboard`: table `Rank`, `Model`, `Role`, then mean and std of each metric across folds (or validation score), `Fit status`; naive reference and baseline included; sorted by primary metric.
 6. `## 6. Tuning`: per study the trials run, stop reason, best parameters and best score, or "Tuning disabled."

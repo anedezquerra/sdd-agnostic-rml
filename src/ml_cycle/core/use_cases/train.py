@@ -30,7 +30,7 @@ from ml_cycle.core.domain.features import (
     output_columns,
 )
 from ml_cycle.core.domain.metrics import CUSTOM_PREFIX, MetricSuite
-from ml_cycle.core.domain.partitioning import CV_FOLD
+from ml_cycle.core.domain.partitioning import CV_FOLD, fold_training_rows
 from ml_cycle.core.domain.preprocessing import FeatureBuilder, feature_specs, is_feature
 from ml_cycle.core.domain.selection import Ranked, beats, promote, rank
 from ml_cycle.core.domain.task import Task, task_for
@@ -48,6 +48,7 @@ class TrainingSetup:
     target: str
     target_transform: str
     weight: str | None
+    class_weight: str
     raw_inputs: list[str]
     derived_specs: list[dict[str, Any]]
     feature_specs: list[Any]
@@ -73,7 +74,7 @@ def training_setup(cfg: dict[str, Any]) -> TrainingSetup:
     outliers = eda.get("outlier_detection", {})
     return TrainingSetup(
         task=task_for(cfg), target=target["name"], target_transform=target.get("target_transform", "none"), weight=weight,
-        raw_inputs=raw_inputs, derived_specs=derived, feature_specs=specs, outlier_cfg=outliers,
+        class_weight=cfg["modeling"].get("class_weight", "none"), raw_inputs=raw_inputs, derived_specs=derived, feature_specs=specs, outlier_cfg=outliers,
         training_action=outliers.get("training_action", "flag_only"),
         add_missing_indicators=bool(eda.get("missingness", {}).get("add_missing_indicators", False)),
         random_state=int(cfg["project"]["random_state"]),
@@ -218,11 +219,9 @@ class Trainer:
     def make_splits(self, train: pd.DataFrame, val: pd.DataFrame | None) -> tuple[str, list[Split]]:
         pairs: list[tuple[int | None, pd.DataFrame, pd.DataFrame]]
         if val is None:
-            # time_series_split trains on everything before the held-out block (fold -1 = the lead-in chunk
-            # that is never held out); the other methods train on every other fold.
-            expanding = self.cfg["partitioning"]["cv_strategy"].get("method") == "time_series_split"
+            method = self.cfg["partitioning"]["cv_strategy"].get("method", "kfold")
             labels = sorted(int(k) for k in train[CV_FOLD].unique() if k >= 0)
-            pairs = [(k, train[(train[CV_FOLD] < k) if expanding else (train[CV_FOLD] != k)], train[train[CV_FOLD] == k])
+            pairs = [(k, train[fold_training_rows(train[CV_FOLD], k, method)], train[train[CV_FOLD] == k])
                      for k in labels]
             kind = "cv_fold"
         else:
@@ -243,7 +242,8 @@ class Trainer:
 
     # ------------------------------------------------------------ fitting and scoring
     def _fit_predict(self, estimator: Any, split: Split) -> np.ndarray:
-        kwargs = {} if split.w_train is None else {"sample_weight": split.w_train}
+        weights = self.setup.task.training_weights(split.y_train, split.w_train, self.setup.class_weight)
+        kwargs = {} if weights is None else {"sample_weight": weights}
         estimator.fit(split.X_train, split.y_train, **kwargs)
         return self.setup.task.predict(estimator, split.X_test)
 
@@ -418,7 +418,8 @@ class Trainer:
     # ------------------------------------------------------------ final refit (FR-MOD-06)
     def refit(self, name: str, train_val: pd.DataFrame) -> Pipeline:
         rows = self._training_rows(train_val)
-        X, y, w = self._xyw(rows)
+        X, y, declared = self._xyw(rows)
+        w = self.setup.task.training_weights(y, declared, self.setup.class_weight)
         pipeline = self.full_pipeline(name)
         self.progress("refit started", {"model": name, "rows": len(rows)})
         try:
@@ -492,7 +493,7 @@ class Trainer:
             feature_names=list(reference.named_steps["preprocess"].feature_names_out_),
             dropped_constant=sorted(self.dropped_constant), rows_used=len(train_val),
             partition_rows={"train": len(train), **({"val": len(val)} if val is not None else {})},
-            target_metadata=self.setup.task.target_metadata(self.setup.task.target_values(train_val[self.setup.target])),
+            target_metadata=self.setup.task.target_metadata(train_val[self.setup.target]),
             cv_metrics=self._cv_metrics(models, splits, kind))
 
     def _derived_summary(self, pipeline: Pipeline, X: pd.DataFrame) -> list[dict[str, Any]]:

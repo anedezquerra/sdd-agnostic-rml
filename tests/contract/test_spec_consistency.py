@@ -64,7 +64,7 @@ MUTATIONS = {
     "stacking with one base": lambda c: c["modeling"]["candidates"][3].__setitem__("base_estimators", ["x"]),
     "single with meta estimator": lambda c: c["modeling"]["candidates"][0].__setitem__("meta_estimator", {"estimator": "Ridge"}),
     "extract features on numeric": lambda c: _var(c, "sensor_temp_c").__setitem__("extract_features", ["year"]),
-    "categorical target": lambda c: _var(c, "target_yield").__setitem__("type", "categorical"),
+    "unknown task type": lambda c: c["project"].__setitem__("task_type", "clustering"),
     "missing project": lambda c: c.pop("project"),
     "missing config_version": lambda c: c["project"].pop("config_version"),
     "malformed config_version": lambda c: c["project"].__setitem__("config_version", "two"),

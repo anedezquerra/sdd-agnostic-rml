@@ -1,0 +1,3 @@
+task_type,target_types,target_transform,class_weight,split_strategies,cv_methods,notes
+regression,numerical,allowed,not allowed,random|stratified_binned|group|temporal,kfold|stratified_binned_kfold|group_kfold|time_series_split,The default; positive_class does not apply
+binary,categorical|boolean,not allowed,allowed,random|stratified|group|temporal,kfold|stratified_kfold|group_kfold|time_series_split,Exactly two classes; a categorical target declares positive_class

@@ -1,13 +1,23 @@
-metric,greater_is_better,allowed_as_primary,notes
-rmse,false,true,
-mse,false,true,
-mae,false,true,
-median_ae,false,true,
-r2,true,true,Can be negative; lift uses |baseline|
-adjusted_r2,true,true,p = number of columns of the transformed feature matrix
-mape,false,true,Rows with y_true == 0 are excluded (W-EVL-001); differs from scikit-learn
-smape,false,true,Symmetric 0-200 variant; terms with zero denominator count as 0
-explained_variance,true,true,
-max_error,false,true,
-huber,false,true,Huber loss with delta = evaluation.huber_delta (target units)
-custom:<name>,from greater_is_better,true,Declared in evaluation.custom_metrics
+metric,greater_is_better,allowed_as_primary,tasks,notes
+rmse,false,true,regression,
+mse,false,true,regression,
+mae,false,true,regression,
+median_ae,false,true,regression,
+r2,true,true,regression,Can be negative; lift uses |baseline|
+adjusted_r2,true,true,regression,p = number of columns of the transformed feature matrix
+mape,false,true,regression,Rows with y_true == 0 are excluded (W-EVL-001); differs from scikit-learn
+smape,false,true,regression,Symmetric 0-200 variant; terms with zero denominator count as 0
+explained_variance,true,true,regression,
+max_error,false,true,regression,
+huber,false,true,regression,Huber loss with delta = evaluation.huber_delta (target units)
+accuracy,true,true,binary,W-CFG-003 as primary metric: misleading on imbalanced classes
+balanced_accuracy,true,true,binary,
+precision,true,true,binary,
+recall,true,true,binary,
+f1,true,true,binary,
+mcc,true,true,binary,
+roc_auc,true,true,binary,
+pr_auc,true,true,binary,Recommended primary metric; average precision
+log_loss,false,true,binary,
+brier,false,true,binary,Mean squared error of the probability
+custom:<name>,from greater_is_better,true,regression|binary,Declared in evaluation.custom_metrics

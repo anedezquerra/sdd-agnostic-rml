@@ -748,3 +748,49 @@ def _different_assignment(project: Project, seed: str) -> None:
     other = next(r for sd, r in project.seeded_runs if sd == int(seed))
     reference = next(r for sd, r in project.seeded_runs if sd != int(seed))
     assert _assignment(project, other) != _assignment(project, reference)
+
+
+# ================================================================ binary classification (spec 3.1)
+def _mean_score(project: Project, model: str, metric: str) -> float:
+    cv = _cv(project)
+    rows = cv[(cv["model_name"] == model) & (cv["metric"] == metric)]
+    assert len(rows) == project.cfg["partitioning"]["cv_strategy"]["n_splits"], (model, metric, len(rows))
+    return float(rows["value"].mean())
+
+
+@step(cat("the mean {metric:string} of the champion in the cv metrics is at least {low:number}"))
+def _champion_mean(project: Project, metric: str, low: str) -> None:
+    assert _mean_score(project, project.manifest()["promotion"]["champion"], s(metric)) >= float(low)
+
+
+@step(cat("the mean {metric:string} of {model:string} in the cv metrics is at least {low:number}"))
+def _model_mean(project: Project, metric: str, model: str, low: str) -> None:
+    found = _mean_score(project, s(model), s(metric))
+    assert found >= float(low), found
+
+
+@step(cat("every persisted bundle gives probabilities between 0 and 1"))
+def _bundle_probabilities(project: Project) -> None:
+    test = project.artifact("test")
+    bundles = _bundles(project)
+    assert bundles
+    for bundle in bundles:
+        p = bundle["pipeline"].predict_proba(test[[c["name"] for c in bundle["input_schema"]]])
+        assert p.shape == (len(test), 2) and np.isfinite(p).all() and p.min() >= 0 and p.max() <= 1
+        assert p[:, 1].std() > 0
+
+
+@step(cat("every persisted bundle records the classes {classes:list} with positive class {positive:string}"))
+def _bundle_classes(project: Project, classes: str, positive: str) -> None:
+    train, target = project.artifact("train"), "inspection_result"
+    for bundle in _bundles(project):
+        meta = bundle["metadata"]
+        assert bundle["schema_version"] == "1.2" and meta["task_type"] == "binary" and "target_range" not in meta
+        assert meta["classes"] == lit(classes) and meta["positive_class"] == s(positive)
+        assert meta["class_counts"] == {c: int((train[target] == c).sum()) for c in meta["classes"]}
+
+
+@step(cat("the training report says that class weights shift the probabilities"))
+def _report_class_weights(project: Project) -> None:
+    section = _training_report(project).split("## 3. Partitioning", 1)[1].split("## 4.")[0]
+    assert "Class weights shift the probabilities" in section and "| Class weighting | balanced |" in section, section

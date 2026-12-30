@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 from dataclasses import dataclass
 from typing import Any
 
@@ -55,6 +56,11 @@ def _split(frame: pd.DataFrame, fraction: float, cfg: dict[str, Any], notices: N
             stratify = task.strata(frame[_target_name(cfg)], part, max(2 * max(n_splits, 2), on_both_sides))
             if stratify is None:
                 notices.add("W-PRT-004", f"{label}: fewer than 2 target bins after merging; split made at random")
+            else:
+                n_held, n_strata = math.ceil(len(frame) * fraction), stratify.nunique()
+                if min(n_held, len(frame) - n_held) < n_strata:
+                    raise PipelineError.of("E-PRT-001", f"{label}: {n_held} held-out and {len(frame) - n_held} other rows "
+                                           f"cannot both hold {n_strata} classes")
         rest_idx, held_idx = train_test_split(np.arange(len(frame)), test_size=fraction, random_state=seed,
                                               stratify=None if stratify is None else stratify.to_numpy())
     if len(rest_idx) == 0 or len(held_idx) == 0:
@@ -89,12 +95,39 @@ def _assign_folds(frame: pd.DataFrame, cfg: dict[str, Any], notices: Notices) ->
             notices.add("W-PRT-004", "fewer than 2 target bins for stratified folds; using k-fold")
             splits = KFold(n_splits=n_splits, shuffle=True, random_state=seed).split(index)
         else:
+            if strata.value_counts().max() < n_splits:
+                raise PipelineError.of("E-PRT-001", f"no class has the {n_splits} Train+Val rows that {n_splits} stratified "
+                                       "folds need")
             splits = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed).split(index, strata.to_numpy())
     else:
         splits = KFold(n_splits=n_splits, shuffle=True, random_state=seed).split(index)
-    for fold, (_, held) in enumerate(splits):
-        folds[held] = fold
+    with warnings.catch_warnings():  # a class with fewer rows than folds is allowed; _check_classes decides
+        warnings.filterwarnings("ignore", message="The least populated class", category=UserWarning)
+        for fold, (_, held) in enumerate(splits):
+            folds[held] = fold
     return pd.Series(folds, index=frame.index, name=CV_FOLD)
+
+
+def fold_training_rows(folds: pd.Series, fold: int, method: str) -> pd.Series:
+    """Mask of the rows a fold trains on.
+
+    ``time_series_split`` trains on everything before the held-out block (fold -1 is the lead-in chunk that is
+    never held out); the other methods train on every other fold.
+    """
+    return folds < fold if method == "time_series_split" else folds != fold
+
+
+def _check_classes(parts: Partitions, cfg: dict[str, Any]) -> None:
+    """Every class must be in Test and in the training rows of every fold, or in Train (FR-TSK-03)."""
+    task, target = task_for(cfg), _target_name(cfg)
+    task.check_presence(parts.test[target], "the Test partition")
+    if parts.val is not None:
+        task.check_presence(parts.train[target], "the Train partition")
+        return
+    folds, method = parts.train[CV_FOLD], cfg["partitioning"]["cv_strategy"].get("method", "kfold")
+    for fold in sorted(int(k) for k in folds.unique() if k >= 0):
+        task.check_presence(parts.train.loc[fold_training_rows(folds, fold, method), target],
+                            f"the training rows of fold {fold}")
 
 
 def partition(frame: pd.DataFrame, cfg: dict[str, Any], notices: Notices) -> Partitions:
@@ -104,6 +137,10 @@ def partition(frame: pd.DataFrame, cfg: dict[str, Any], notices: Notices) -> Par
     if part.get("cv_strategy", {}).get("enabled"):
         train = train_val.copy()
         train[CV_FOLD] = _assign_folds(train_val, cfg, notices).to_numpy()
-        return Partitions(train=train.reset_index(drop=True), val=None, test=test.reset_index(drop=True))
+        parts = Partitions(train=train.reset_index(drop=True), val=None, test=test.reset_index(drop=True))
+        _check_classes(parts, cfg)
+        return parts
     train, val = _split(train_val, part.get("validation_size", 0.2), cfg, notices, "Train/Validation split")
-    return Partitions(train=train.reset_index(drop=True), val=val.reset_index(drop=True), test=test.reset_index(drop=True))
+    parts = Partitions(train=train.reset_index(drop=True), val=val.reset_index(drop=True), test=test.reset_index(drop=True))
+    _check_classes(parts, cfg)
+    return parts

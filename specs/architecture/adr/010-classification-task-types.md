@@ -1,7 +1,7 @@
 # ADR 010: Classification Task Types
 
 ## Status
-Accepted. The task interface of section 2 exists with regression as its only implementation; classification is not implemented yet: contract 2.6 supports regression only, and a configuration cannot request classification until the version named in section 10 is released.
+Accepted. Contract 2.7 (binary) is in development: `validate` and `train` support `binary`; EDA, evaluation, the tuned threshold and prediction follow before 2.7 is released. Multi-class and several targets are not implemented.
 
 ## Context
 The engine supports supervised regression with exactly one numerical target. Most of it does not depend on that: ingestion, variable governance, the leakage firewall, derived features (ADR-009), run identity (ADR-005), HITL overrides (ADR-006) and the security rules apply to any supervised tabular problem. Projects that need to predict a class have to fork the engine, which is what principle 1.2.1 exists to prevent.

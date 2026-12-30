@@ -119,7 +119,7 @@ def test_a_missing_sidecar_is_fatal(tmp_path) -> None:
     assert raised.value.code == "E-PRD-001"
 
 
-@pytest.mark.parametrize("version, ok", [("1.0", True), ("1.1", True), ("1.2", False), ("2.0", False), ("x", False)])
+@pytest.mark.parametrize("version, ok", [("1.0", True), ("1.1", True), ("1.2", True), ("1.3", False), ("2.0", False), ("x", False)])
 def test_bundle_versions_follow_adr_008(tmp_path, version: str, ok: bool) -> None:
     path = _write(tmp_path, {"schema_version": version, "plugins": []})
     if ok:

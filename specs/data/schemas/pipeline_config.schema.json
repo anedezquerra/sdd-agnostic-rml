@@ -50,6 +50,14 @@
             "predict",
             "all"
           ]
+        },
+        "task_type": {
+          "enum": [
+            "regression",
+            "binary"
+          ],
+          "default": "regression",
+          "description": "Kind of prediction, never inferred from the data (FR-TSK-01). Added in contract 2.7."
         }
       }
     },
@@ -584,6 +592,7 @@
           "enum": [
             "random",
             "stratified_binned",
+            "stratified",
             "group",
             "temporal"
           ]
@@ -616,6 +625,7 @@
               "enum": [
                 "kfold",
                 "stratified_binned_kfold",
+                "stratified_kfold",
                 "group_kfold",
                 "time_series_split"
               ],
@@ -684,6 +694,14 @@
         "save_all_candidates": {
           "type": "boolean",
           "default": false
+        },
+        "class_weight": {
+          "enum": [
+            "none",
+            "balanced"
+          ],
+          "default": "none",
+          "description": "Classification only: balanced gives both classes the same total weight in training (FR-TSK-04). Added in contract 2.7."
         },
         "baseline": {
           "type": "object",
@@ -942,7 +960,17 @@
         "smape",
         "explained_variance",
         "max_error",
-        "huber"
+        "huber",
+        "accuracy",
+        "balanced_accuracy",
+        "precision",
+        "recall",
+        "f1",
+        "mcc",
+        "roc_auc",
+        "pr_auc",
+        "log_loss",
+        "brier"
       ]
     },
     "metricRef": {
@@ -1123,6 +1151,13 @@
             "yeo-johnson"
           ],
           "default": "none"
+        },
+        "positive_class": {
+          "type": [
+            "string",
+            "number"
+          ],
+          "description": "The class the model looks for, in a categorical target of a binary task (FR-TSK-02). Added in contract 2.7."
         }
       },
       "allOf": [
@@ -1178,13 +1213,6 @@
             "properties": {
               "dependency": {
                 "const": "dependent"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "type": {
-                "const": "numerical"
               }
             }
           },

@@ -121,6 +121,18 @@ def _message_names(project: Project, first: str, second: str | None = None) -> N
         assert any(f in m for m in messages for f in forms), f"{forms} not named in {messages}"
 
 
+@step(cat("the share of {label:string} rows in the test partition and in every CV fold is within {points:int} "
+          "percentage points of the full dataset"))
+def _class_shares(project: Project, label: str, points: str) -> None:
+    target = next(v["name"] for v in project.cfg["variables"] if v["dependency"] == "dependent")
+    train, test = project.artifact("train"), project.artifact("test")
+    share = (project.snapshot()[target] == s(label)).mean()
+    parts = [test, *(rows for _, rows in train.groupby("_cv_fold"))]
+    assert len(parts) == 1 + project.cfg["partitioning"]["cv_strategy"]["n_splits"]
+    shares = [(rows[target] == s(label)).mean() for rows in parts]
+    assert all(abs(found - share) <= int(points) / 100 for found in shares), (share, shares)
+
+
 @step(cat("the error message names the variable and the option"))
 def _names_var_option(project: Project) -> None:
     var, option = re.match(r"variables\[(\w+)\]\.(\w+)", project.last_key).groups()

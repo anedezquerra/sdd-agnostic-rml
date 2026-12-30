@@ -1,4 +1,4 @@
-"""The task interface (ADR-010 §2) with regression as its only implementation."""
+"""The task interface (ADR-010 §2) and its regression implementation; test_binary_task.py covers binary."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ MATRIX = GENERATED / "specs/behavior/matrices/split-cv-compatibility.csv"
 
 def test_regression_is_the_only_task_until_the_contract_offers_another() -> None:
     schema = json.loads((GENERATED / "specs/data/schemas/pipeline_config.schema.json").read_text(encoding="utf-8"))
-    declared = schema["properties"]["project"]["properties"].get("task_type", {"enum": ["regression"]})["enum"]
+    declared = schema["properties"]["project"]["properties"]["task_type"]["enum"]
     assert sorted(TASKS) == sorted(declared)
     assert task_for({"project": {"name": "p"}}) is REGRESSION and task_for({}) is REGRESSION
 

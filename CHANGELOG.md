@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Specifications (`specs/`)
+- Contract 2.7 (in development, additive): binary classification for `validate` and `train` (spec §3.1, FR-TSK-01 to FR-TSK-04, `binary-classification.feature`). New keys `project.task_type`, `variables[].positive_class` and `modeling.class_weight`; `stratified` split and `stratified_kfold` CV; ten binary metrics; eleven classifiers. New decision table `task-compatibility.csv` and a `tasks` column in `estimator-registry.csv` and `metric-direction.csv`. New codes `E-CFG-021`, `W-CFG-003`, `E-ING-014`, `E-ING-015` and `E-PRT-002`. A target type that does not fit the task is now `E-CFG-012`; until 2.6 the schema refused it with `E-CFG-002`. `eda`, `evaluate` and `predict` follow for binary before 2.7 is released.
+- Model bundle `schema_version` 1.2: a classification bundle records `task_type`, `classes`, `positive_class` and `class_counts`. Bundles 1.0 and 1.1 stay readable.
 - ADR-010 (classification task types): binary, multi-class and multi-target classification will join the engine through a declared `project.task_type`, in additive contract versions, with the decision threshold never chosen on Test. The specification's non-goals, index and glossary follow. Nothing is implemented yet and the contract stays 2.6.
 - `classification-metric-definitions.md`: formulas, undefined cases and worked examples for the planned classification metrics, checked against scikit-learn by `tests/contract/test_classification_metrics.py`.
 - FR-MOD-01: sparse target bins merge from the lowest up into as many filled bins as possible, and a stratum always has enough rows for both sides of the split. FR-VIS-02 and NFR-REPRO: strip jitter and regression confidence bands follow `random_state`. No contract change.
@@ -16,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - New decision table `specs/behavior/matrices/deprecated-keys.csv` (deprecated key path, replacement and the major version that removes it), copied into the engine by `make codegen`. ADR-008 §4 now names it. The table is empty: the current contract deprecates no key.
 
 ### Implementation (`src/ml_cycle/`)
+- Binary task (`BinaryTask` in `core/domain/task.py`, metrics in `core/domain/classification_metrics.py`): label checks instead of silently dropped labels, class-stratified splits and folds, a check that every fold and Test hold both classes, probability-averaging voting, stacking on class-stratified inner folds, class weights per fold and at the refit, and class counts in the training report. Regression is unchanged: five full runs differ from the previous engine only in the contract and bundle versions and the two new default keys.
 - Stratification on small datasets (FR-MOD-01): sparse target bins no longer collapse into one, which made the split random with `W-PRT-004` below about 100 rows although two or more bins were possible. A `test_size` or `validation_size` too small for one row per bin now gives fewer bins instead of a scikit-learn `ValueError`. Partitions change only for datasets where bins are merged; with 10 bins and 5 folds, 100 evenly spread rows per split or more are unaffected.
 - `scatter_reg` and `boxplot_strip` charts are drawn with `random_state`, so identical runs give identical image files.
 - Task interface (ADR-010 section 2): what depends on the kind of prediction moved from the stages into `core/domain/task.py`, with regression as its only implementation; residual diagnostics and their report sections are modules of their own. No behaviour change: five full runs give identical notices, scores, predictions, reports and bundles before and after.
@@ -25,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A key-function type error in `config_rules.py` is fixed so the package passes mypy.
 
 ### Tooling
+- spec-lint checks the binary reference configuration, that every metric is defined for exactly the tasks `metric-direction.csv` gives it, and that `task-compatibility.csv` lists the schema's task types. The intake workbook has the new keys.
 - `tools/scripts/regression_reference.py`: runs five regression cases with two versions of the engine and compares every result exactly, to prove that a refactoring changes nothing. All charts are compared by content.
 - `make check` runs lint, typecheck, architecture, spec-lint and the test guard in one command.
 - `tests/e2e/test_cli_e2e.py`: the engine run as a separate process (exit codes 0, 1 and 2, the manifest, artifacts and log) and a built wheel checked for every module and the generated specifications; part of `make coverage`, so CI runs it on Python 3.11 to 3.13. The wheel builds without build isolation when setuptools is installed and with it otherwise (Python 3.12+ environments do not ship setuptools).

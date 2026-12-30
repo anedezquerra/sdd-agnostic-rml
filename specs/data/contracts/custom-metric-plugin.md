@@ -18,7 +18,7 @@ def asymmetric_underprediction_penalty(
     return float(np.mean(weights * np.abs(residual)))
 ```
 
-* **Inputs:** `y_true` and `y_pred` are 1-D `float64` arrays of equal length ≥ 1 on the **original target scale**, with no NaN. The configured `kwargs` are passed as keyword arguments.
+* **Inputs:** `y_true` and `y_pred` are 1-D `float64` arrays of equal length ≥ 1 on the **original target scale**, with no NaN. The configured `kwargs` are passed as keyword arguments. For a binary task both arrays hold labels, 1.0 for the positive class and 0.0 for the other, with `y_pred` decided at the threshold 0.5.
 * **Output:** a finite Python `float` (or numpy scalar convertible to one).
 * **Direction:** declared by `greater_is_better` in the configuration; the function must not negate its result.
 * **Purity:** deterministic, no I/O, no global state, no mutation of its inputs. Module import must have no side effects beyond definitions.

@@ -1,8 +1,8 @@
 # Software Requirements & Architecture Specification: Dataset-Agnostic Regression ML Lifecycle
 
-**Document Version:** 2.6 (adds `CatBoostRegressor` and `NGBRegressor` to the estimator registry)  
-**Configuration Contract Version:** `2.6` (`project.config_version`; compatibility rules in §2.6)  
-**Target Domain:** Tabular Supervised Regression (Dataset- & Algorithm-Agnostic)  
+**Document Version:** 2.7 (adds binary classification: `project.task_type`, ADR-010)  
+**Configuration Contract Version:** `2.7` (`project.config_version`; compatibility rules in §2.6)  
+**Target Domain:** Tabular Supervised Regression and Binary Classification (Dataset- & Algorithm-Agnostic)  
 **Primary Paradigm:** Configuration-Driven, Contract-First, Leakage-Safe ML Pipeline  
 
 Terms used throughout (run, Train+Val, selection score, champion, lift, leakage audit, …) are defined in `specs/product/domain/glossary.md`.
@@ -12,7 +12,7 @@ Terms used throughout (run, Train+Val, selection score, champion, lift, leakage 
 ## 1. System Overview & Architectural Principles
 
 ### 1.1 Purpose
-This specification defines a dataset-agnostic, end-to-end machine learning pipeline for **supervised regression**. All dataset schemas, statistical thresholds, visual EDA combinations, preprocessing strategies, model candidates, hyperparameter search spaces, and output styling are governed externally via a single declarative YAML contract (`pipeline_config.yaml`).
+This specification defines a dataset-agnostic, end-to-end machine learning pipeline for **supervised regression** and, when a configuration declares it, **binary classification** (§3.1). All dataset schemas, statistical thresholds, visual EDA combinations, preprocessing strategies, model candidates, hyperparameter search spaces, and output styling are governed externally via a single declarative YAML contract (`pipeline_config.yaml`).
 
 ### 1.2 Core Architectural Principles
 1. **Strict Separation of Schema and Execution:** Core Python modules contain zero hardcoded column names, dataset paths, or algorithm assumptions. Project-specific logic enters only through configuration and the two plugin modules (custom metrics, feature transformers), never through edits to the engine.
@@ -24,7 +24,7 @@ This specification defines a dataset-agnostic, end-to-end machine learning pipel
 ### 1.3 Non-Goals
 * Unstructured deep learning workloads (raw computer vision, raw audio, generative NLP) and free-text features (`string` variables are metadata only).
 * Unsupervised clustering, multi-output regression, and online/incremental learning.
-* Classification, in this contract version. Binary, multi-class and multi-target classification are decided in ADR-010 and will arrive in later minor versions; until then a configuration cannot request them.
+* Multi-class and multi-target classification, in this contract version. They are decided in ADR-010 and will arrive in later minor versions; until then a configuration cannot request them.
 * Real-time streaming inference servers (batch inference via serialized `.pkl` bundles is in scope).
 * Distributed execution: one process on one machine.
 * Order-dependent features (lags, rolling windows, cumulative statistics) in this version (ADR-009 §6).
@@ -32,7 +32,7 @@ This specification defines a dataset-agnostic, end-to-end machine learning pipel
 ### 1.4 Assumptions & Operating Envelope
 * The dataset fits in memory. The supported envelope, performance targets and operational guarantees are defined in `specs/architecture/nfr/performance-and-operations.md`.
 * Rows are exchangeable unless the configuration says otherwise: dependence between rows must be declared via a `group` variable with `split_strategy: group`, or time order via `split_strategy: temporal`. Undeclared dependence (e.g. repeated entities under a random split) cannot be detected reliably; a declared but unused `group` variable raises `W-PRT-003`.
-* Exactly one numerical target.
+* Exactly one target: numerical for regression, two classes for binary classification.
 
 ---
 
@@ -114,7 +114,7 @@ Every run requires a YAML configuration. Its structure is defined by `specs/data
 
 ```yaml
 project:
-  config_version: "2.6" # Configuration contract version (E-CFG-015 if unsupported)
+  config_version: "2.7" # Configuration contract version (E-CFG-015 if unsupported)
   name: "agnostic_regression_cycle"
   description: "End-to-end regression pipeline specification"
   random_state: 42
@@ -425,6 +425,18 @@ prediction:
   drift_psi_warning: 0.25 # W-PRD-004 per feature whose PSI vs the training profile reaches this
 ```
 
+### 3.1 Task Type (ADR-010)
+What each task accepts is tabulated in `specs/behavior/matrices/task-compatibility.csv` (target types, split strategies, CV methods), `estimator-registry.csv` and `metric-direction.csv` (column `tasks`). Contract 2.7 is in development: `validate` and `train` support `binary`; the `eda`, `evaluate` and `predict` stages are specified for it before the version is released.
+
+* **FR-TSK-01 (Declared task):** `project.task_type` is `regression` (default) or `binary`. It is never inferred from the data, and a configuration without the key behaves exactly as in contract 2.6. A split strategy, CV method, metric, estimator, `class_weight` or `positive_class` that does not fit the task is `E-CFG-021`. `accuracy` as the `primary_metric` raises `W-CFG-003`, because it looks good on imbalanced classes while the model finds no positive row; `pr_auc` is recommended.
+* **FR-TSK-02 (Classification target):** A `binary` target is a `categorical` or `boolean` variable; another type, or a `target_transform`, is `E-CFG-012`. So is a target that is not `numerical` in a regression task.
+  * A `categorical` target declares its `positive_class`; declared `categories` must be exactly two and contain it. For a `boolean` target the positive class is `true` and cannot be changed. Violations are `E-CFG-021`.
+  * The class order is the declared `categories`, otherwise the observed labels sorted as text (`false`, `true` for a boolean). Inside the engine the positive class is 1 and the other is 0; metrics and plugins see these numbers.
+  * A label outside the declared `categories`, or an unparseable value in a `boolean` target, is `E-ING-014`: setting it to missing would change the problem without saying so. Rows with a missing target are dropped and counted (`W-ING-004`). Anything other than exactly two observed classes including the positive one is `E-ING-015`; a single class is `E-ING-009`, as for any constant target.
+* **FR-TSK-03 (Class presence):** `split_strategy: stratified` and the CV method `stratified_kfold` keep the class shares in every partition and fold. At the end of `validate` the training rows of every fold (or the Train partition) and the Test partition must contain both classes; otherwise the stage stops with `E-PRT-002`, naming the class and its row count. Classes are never merged or dropped.
+* **FR-TSK-04 (Probabilities and class weights):** Classifiers are compared on the predicted probability of the positive class. Metrics that need a label use the threshold 0.5. Voting averages probabilities; stacking gives its meta-estimator probabilities from class-stratified inner folds; target encoding uses the encoder's binary mode.
+  * `modeling.class_weight: balanced` multiplies each training row's weight by $n / (2 n_k)$, with $n$ the training rows and $n_k$ those of its class, computed on the training rows of each fold and of the final refit, on top of a declared `sample_weight`. An estimator without sample-weight support is `E-CFG-018`. Class weights never enter a metric. They shift the predicted probabilities, and the training report says so.
+
 ---
 
 ## 4. Data Ingestion & Variable Governance Requirements
@@ -495,6 +507,7 @@ EDA is descriptive and covers declared variables and derived features (FR-FE-05)
   1. Split the validated dataset into **Train+Val** ($1 - \text{test\_size}$) and **Isolated Test** ($\text{test\_size}$) using `partitioning.split_strategy`:
      * `random`: uniform shuffle seeded by `random_state`.
      * `stratified_binned`: stratified on `stratify_bins` quantile bins of the target. Duplicate quantile edges are merged, and neighbouring bins are merged, from the lowest up, until each holds at least `2 × max(n_splits, 2)` rows and enough rows to appear on both sides of the split (at least `1 / min(fraction, 1 − fraction)`, where `fraction` is the share held out); a remainder joins the last bin. Only if fewer than 2 bins remain does the split fall back to `random` with `W-PRT-004`.
+     * `stratified`: classification only; stratified on the class (FR-TSK-03).
      * `group`: `test_size` is the fraction of **groups** of `group_column` (type `group`); no group appears in more than one partition.
      * `temporal`: rows sorted by `temporal_column` (type `datetime`); the latest `test_size` fraction becomes Test; rows sharing a timestamp are never split across partitions.
 
@@ -517,7 +530,7 @@ EDA is descriptive and covers declared variables and derived features (FR-FE-05)
   4. Compare only the top-ranked candidate with the baseline: $\text{lift\_pct} = 100 \cdot (M_{\text{base}} - M_{\text{cand}}) / |M_{\text{base}}|$ for lower-is-better metrics and $100 \cdot (M_{\text{cand}} - M_{\text{base}}) / |M_{\text{base}}|$ for higher-is-better metrics. Promote when $\text{lift\_pct} \ge \text{min\_baseline\_lift\_pct}$. If $|M_{\text{base}}| < 10^{-12}$, the lift is undefined and the candidate is promoted only if strictly better.
   5. Otherwise, or when no candidate fitted, the baseline is the champion. When a candidate is promoted with CV enabled and $|M_{\text{cand}} - M_{\text{base}}|$ is smaller than the standard deviation of the candidate's fold scores, `W-TRN-004` notes that the lift is within CV noise (the decision is unchanged). The decision and its inputs are recorded in the manifest (`promotion`) and the training report.
 * **FR-MOD-06 (Final Refit):** After selection, the baseline, the champion and (with `save_all_candidates: true`) every other fitted candidate are **refitted on all Train+Val rows** with their final parameters, applying the same `training_action` and preprocessing rules. Only refitted pipelines are persisted: the baseline and champion bundles (a single bundle with role `baseline_champion` when they coincide) and, optionally, the other candidates. Per-fold scores go to `<run_id>-cv-metrics.parquet` (`specs/data/contracts/cv-metrics-schema.md`).
-* **FR-MOD-07 (Naive Reference):** A naive predictor (the training mean, or the median when the primary metric is `mae`, `median_ae` or `mape`) is scored on the same folds as every model and reported. A champion whose selection score does not beat it raises `W-TRN-003`. The naive predictor is never persisted or promoted.
+* **FR-MOD-07 (Naive Reference):** A naive predictor (the training mean, or the median when the primary metric is `mae`, `median_ae` or `mape`; for a classification task the weighted share of positive rows, used as every row's probability) is scored on the same folds as every model and reported. A champion whose selection score does not beat it raises `W-TRN-003`. The naive predictor is never persisted or promoted.
 
 ---
 
@@ -529,7 +542,7 @@ EDA is descriptive and covers declared variables and derived features (FR-FE-05)
   * `adjusted_r2` uses the number of columns $p$ of the transformed feature matrix and is `NaN` with `W-EVL-005` when $n \le p + 1$.
   * When the champion's Test primary metric is worse than its selection score by more than `evaluation.degradation_warning_pct` percent (relative to $|$selection score$|$), raise `W-EVL-003` (possible overfitting or distribution shift).
   * Report the share of Test predictions outside the training target range (extrapolation).
-* **FR-EVL-04 (Metric Definitions):** Every built-in metric is computed exactly as defined in `specs/ai/evals/metric-definitions.md`, including sample weighting (all metrics except `max_error` use the declared `sample_weight`), the `huber` threshold `evaluation.huber_delta`, and the cases where a metric is undefined. An undefined metric is reported as `NaN` with `W-EVL-006`; if it is the `primary_metric` or `tie_breaker_metric` on any fold or the validation set, selection fails with `E-TRN-002`.
+* **FR-EVL-04 (Metric Definitions):** Every built-in metric is computed exactly as defined in `specs/ai/evals/metric-definitions.md` (regression) or `specs/ai/evals/classification-metric-definitions.md` (classification), including sample weighting (all metrics except `max_error` use the declared `sample_weight`), the `huber` threshold `evaluation.huber_delta`, and the cases where a metric is undefined. An undefined metric is reported as `NaN` with `W-EVL-006`; if it is the `primary_metric` or `tie_breaker_metric` on any fold or the validation set, selection fails with `E-TRN-002`.
 * **FR-EVL-02 (Custom Metric Plugin Contract):** Any function referenced in `evaluation.custom_metrics` shall be dynamically imported from `paths.custom_metrics_module` and must adhere to the contract in `specs/data/contracts/custom-metric-plugin.md`:
   ```python
   def custom_metric(y_true: np.ndarray, y_pred: np.ndarray, **kwargs) -> float:

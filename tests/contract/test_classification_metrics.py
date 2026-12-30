@@ -1,7 +1,7 @@
 """The worked examples of specs/ai/evals/classification-metric-definitions.md equal scikit-learn's values.
 
-The engine does not implement these metrics yet (ADR-010). Checking the document first means the later
-implementation can be tested against numbers that are already known to be right.
+The engine implements the binary metrics (tests/unit/test_binary_metrics.py) but not yet the multi-class ones
+(ADR-010). Checking the document first means an implementation is tested against numbers known to be right.
 """
 
 from __future__ import annotations

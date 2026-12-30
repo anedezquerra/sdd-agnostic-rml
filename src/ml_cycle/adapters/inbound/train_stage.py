@@ -27,6 +27,7 @@ from ml_cycle.adapters.outbound.plugins import register_file
 from ml_cycle.core.domain.estimators import ModelFactory, load_registry
 from ml_cycle.core.domain.metrics import metric_suite
 from ml_cycle.core.domain.profiles import training_profile
+from ml_cycle.core.domain.task import task_for
 from ml_cycle.core.use_cases.train import Persisted, Trainer, TrainingResult
 from ml_cycle.shared.config.hitl import apply_overrides
 from ml_cycle.shared.config.loader import GENERATED, LoadedConfig, import_module_file
@@ -199,11 +200,13 @@ def training_report(loaded: LoadedConfig, manifest: dict[str, Any], result: Trai
     cv = part.get("cv_strategy", {})
     split_rows = [[("validation" if s.label is None else f"fold {s.label}"), reports.count(len(s.train_rows)),
                    reports.count(len(s.test_rows))] for s in result.splits]
+    task_rows, task_sentence = task_for(cfg).report_rows(result.target_metadata, cfg["modeling"].get("class_weight", "none"))
     sections.append("## 3. Partitioning\n\n" + reports.table(["Field", "Value"], [
         ["Split strategy", esc(part["split_strategy"])],
         ["CV method", esc(cv.get("method")) if cv.get("enabled") else "disabled (validation set)"],
         *[[f"Rows in {k}", reports.count(v)] for k, v in result.partition_rows.items()],
-    ]) + "\n\n" + reports.table(["Split", "Training rows", "Held-out rows"], split_rows))
+        *[[esc(field), esc(value)] for field, value in task_rows],
+    ]) + (f"\n\n{task_sentence}" if task_sentence else "") + "\n\n" + reports.table(["Split", "Training rows", "Held-out rows"], split_rows))
     derived = reports.table(["Derived feature", "Operation", "Inputs", "Acquisition time", "Invalid values"],
                             [[esc(d["name"]), esc(d["operation"]), esc(", ".join(d["inputs"])),
                               esc(d["acquisition_time"]), reports.count(d["invalid"])]

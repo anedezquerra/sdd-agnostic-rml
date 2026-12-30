@@ -45,6 +45,7 @@ THREAT_MODEL = "specs/security/threat-models/model-bundle-and-plugin-loading.md"
 ERROR_POLICY = "specs/behavior/matrices/error-policy.csv"
 OPTION_MATRIX = "specs/behavior/matrices/variable-option-compatibility.csv"
 REFERENCE_CONFIG = "tests/fixtures/valid/pipeline_config.yaml"
+BINARY_CONFIG = "tests/fixtures/valid/pipeline_config_binary.yaml"
 SCHEMAS = {
     "pipeline_config": "specs/data/schemas/pipeline_config.schema.json",
     "hitl_overrides": "specs/data/schemas/hitl_overrides.schema.json",
@@ -54,6 +55,7 @@ SCHEMAS = {
 FIXTURE_EXPECTATIONS = [
     ("pipeline_config", "tests/fixtures/valid/pipeline_config.yaml", True),
     ("pipeline_config", "tests/fixtures/invalid/bad_leakage_config.yaml", True),  # fails semantically, not structurally
+    ("pipeline_config", BINARY_CONFIG, True),
     ("hitl_overrides", "tests/fixtures/valid/hitl_overrides.yaml", True),
     ("hitl_overrides", "tests/fixtures/invalid/hitl_overrides_forbidden_key.yaml", False),
 ]
@@ -125,9 +127,9 @@ def check_reference_config_in_spec(root: Path) -> list[str]:
 
 
 def check_reference_config_semantics(root: Path) -> list[str]:
-    """The reference configuration passes every data-free rule (config_semantics oracle)."""
-    path = root / REFERENCE_CONFIG
-    return errors(config_semantics(load_yaml(path), path.parent, root))
+    """The reference configuration of every task passes every data-free rule (config_semantics oracle)."""
+    return [f"{rel}: {finding}" for rel in (REFERENCE_CONFIG, BINARY_CONFIG)
+            for finding in errors(config_semantics(load_yaml(root / rel), (root / rel).parent, root))]
 
 
 INVALID_CONFIGS = "tests/fixtures/invalid/config"
@@ -138,7 +140,7 @@ ORACLE_GAPS = {"E-CFG-013"}
 CONFIG_ONLY_CODES = {
     "E-CFG-001", "E-CFG-002", "E-CFG-003", "E-CFG-004", "E-CFG-005", "E-CFG-006", "E-CFG-007", "E-CFG-008",
     "E-CFG-009", "E-CFG-011", "E-CFG-012", "E-CFG-013", "E-CFG-014", "E-CFG-015", "E-CFG-016", "E-CFG-017",
-    "E-CFG-018", "E-CFG-019", "E-CFG-020", "W-CFG-001", "E-LEAK-001", "E-LEAK-002", "E-PLG-001", "E-PLG-002",
+    "E-CFG-018", "E-CFG-019", "E-CFG-020", "E-CFG-021", "W-CFG-001", "E-LEAK-001", "E-LEAK-002", "E-PLG-001", "E-PLG-002",
     "E-PLG-003", "E-PLG-005", "E-PLG-006", "E-PLG-007", "E-SEC-001", "W-PRT-001",
 }
 
@@ -388,6 +390,8 @@ def check_step_catalogue(root: Path) -> list[str]:
 REGISTRY = "specs/behavior/matrices/estimator-registry.csv"
 METRIC_DIRECTION = "specs/behavior/matrices/metric-direction.csv"
 METRIC_DEFINITIONS = "specs/ai/evals/metric-definitions.md"
+CLASSIFICATION_DEFINITIONS = "specs/ai/evals/classification-metric-definitions.md"
+TASK_TABLE = "specs/behavior/matrices/task-compatibility.csv"
 
 
 
@@ -403,15 +407,27 @@ def check_versions(root: Path) -> list[str]:
 
 
 def check_metric_lists(root: Path) -> list[str]:
-    """The schema enum, metric-direction.csv and metric-definitions.md list the same built-in metrics."""
+    """The schema enum, metric-direction.csv and the two definition documents list the same metrics, per task."""
     schema = json.loads(_text(root, SCHEMAS["pipeline_config"]))
     in_schema = set(schema["$defs"]["builtinMetric"]["enum"])
-    in_direction = {r["metric"] for r in csv.DictReader(io.StringIO(_text(root, METRIC_DIRECTION)))} - {"custom:<name>"}
-    in_definitions = set(re.findall(r"^\| `([a-z_0-9]+)` \| .*\$", _text(root, METRIC_DEFINITIONS), re.MULTILINE))
+    direction = list(csv.DictReader(io.StringIO(_text(root, METRIC_DIRECTION))))
+    in_direction = {r["metric"] for r in direction} - {"custom:<name>"}
+    defined = {
+        "regression": set(re.findall(r"^\| `([a-z_0-9]+)` \| .*\$", _text(root, METRIC_DEFINITIONS), re.MULTILINE)),
+        "binary": set(re.findall(r"^\| `([a-z_0-9]+)` \| binary\b", _text(root, CLASSIFICATION_DEFINITIONS), re.MULTILINE)),
+    }
+    in_definitions = defined["regression"] | defined["binary"]
     problems = []
-    for label, found in (("metric-direction.csv", in_direction), ("metric-definitions.md", in_definitions)):
+    for label, found in (("metric-direction.csv", in_direction), ("the metric definitions", in_definitions)):
         if found != in_schema:
             problems.append(f"{label} metrics differ from the schema: missing {sorted(in_schema - found)}, extra {sorted(found - in_schema)}")
+    for task, names in defined.items():
+        tagged = {r["metric"] for r in direction if task in r["tasks"].split("|")} - {"custom:<name>"}
+        if tagged != names:
+            problems.append(f"metric-direction.csv and the {task} definitions disagree on {sorted(tagged ^ names)}")
+    tasks = {r["task_type"] for r in csv.DictReader(io.StringIO(_text(root, TASK_TABLE)))}
+    if tasks != set(schema["properties"]["project"]["properties"]["task_type"]["enum"]):
+        problems.append(f"{TASK_TABLE} and the schema list different task types")
     return problems
 
 

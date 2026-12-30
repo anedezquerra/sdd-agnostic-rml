@@ -16,6 +16,10 @@ from pytest_bdd import scenario
 FEATURES = Path(__file__).resolve().parents[2] / "specs/behavior/features"
 
 TRAIN_SCENARIOS: dict[str, list[str]] = {
+    "binary-classification.feature": [
+        "A binary configuration trains classifiers and records the classes",
+        "Balanced class weights find more positive rows and are reported",
+    ],
     "config-validation.feature": [
         "Omitted options take the documented defaults",
         "Registry determinism settings are applied",

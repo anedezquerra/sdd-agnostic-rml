@@ -20,9 +20,12 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from ml_cycle.core.domain.task import Task, task_for, task_rules
+
 OPTION_MATRIX = "specs/behavior/matrices/variable-option-compatibility.csv"
 OPERATIONS = "specs/behavior/matrices/derived-feature-operations.csv"
 REGISTRY = "specs/behavior/matrices/estimator-registry.csv"
+METRICS = "specs/behavior/matrices/metric-direction.csv"
 SPLIT_CV = "specs/behavior/matrices/split-cv-compatibility.csv"
 SPEC = "specs/agnostic_regression_ml_lifecycle_specification.md"
 ACQUISITION_ORDER = {"long_before_target": 0, "near_target": 1, "after_target": 2}
@@ -119,6 +122,24 @@ def config_semantics(cfg: dict[str, Any], base: Path, root: Path) -> list[str]:
                 else:
                     add("E-LEAK-001", f"{v['name']} is near_target without opt-in")
 
+    # task (spec §3.1)
+    task = task_for(cfg)
+    rules = task_rules(root, task)
+    for v in variables:
+        if v["dependency"] == "dependent":
+            allowed_by_type = v["dependency"] in options[v["type"]]["allowed_dependency"].split("|")
+            if v["type"] not in rules["target_types"].split("|"):
+                if allowed_by_type:  # otherwise reported above
+                    add("E-CFG-012", f"{v['name']}: type {v['type']} cannot be the target of a {task.name} task; "
+                                     f"allowed: {rules['target_types'].replace('|', ', ')}")
+            else:
+                for problem in task.declaration_problems(v):
+                    add("E-CFG-021", f"{v['name']}: {problem}")
+            if rules["target_transform"] != "allowed" and v.get("target_transform", "none") != "none":
+                add("E-CFG-012", f"{v['name']}: target_transform={v['target_transform']} not allowed for a {task.name} task")
+        elif "positive_class" in v:
+            add("E-CFG-012", f"{v['name']}: positive_class is allowed only on the target")
+
     # analytic EDA
     eda = cfg.get("analytic_eda", {})
     miss = eda.get("missingness", {})
@@ -167,14 +188,20 @@ def config_semantics(cfg: dict[str, Any], base: Path, root: Path) -> list[str]:
             add("E-CFG-007", f"{col_key} references undeclared {col}")
         elif col and split == strategy and by_name[col]["type"] != needed:
             add("E-CFG-008", f"{col_key} {col} must be of type {needed}")
-    if cv.get("enabled"):
+    fits = True
+    for key, value, column in (("split_strategy", split, "split_strategies"),
+                               ("cv_strategy.method", cv.get("method", "kfold") if cv.get("enabled") else None, "cv_methods")):
+        if value is not None and value not in rules[column].split("|"):
+            add("E-CFG-021", f"{key} {value} does not fit a {task.name} task; allowed: {rules[column].replace('|', ', ')}")
+            fits = False
+    if cv.get("enabled") and fits:
         verdict = {(r["split_strategy"], r["cv_method"]): r for r in _rows(root, SPLIT_CV)}[(split, cv.get("method", "kfold"))]
         if verdict["verdict"] == "error":
             add("E-CFG-008", f"{split} split with {cv.get('method')} CV: {verdict['reason']}")
         elif verdict["verdict"] == "warn":
             add("W-PRT-001", f"{split} split with {cv.get('method')} CV: {verdict['reason']}")
-        if part.get("validation_size", 0.2):
-            add("W-PRT-002", "validation_size ignored because CV is enabled")
+    if cv.get("enabled") and part.get("validation_size", 0.2):
+        add("W-PRT-002", "validation_size ignored because CV is enabled")
     uses_groups = split == "group" or (cv.get("enabled") and cv.get("method") == "group_kfold")
     if any(v["type"] == "group" for v in variables) and not uses_groups:
         add("W-PRT-003", "group variable declared but not used for splitting")
@@ -188,10 +215,15 @@ def config_semantics(cfg: dict[str, Any], base: Path, root: Path) -> list[str]:
             add("E-CFG-009", f"{key} references undeclared custom metric {metric[7:]}")
     if modeling.get("tie_breaker_metric") == modeling["primary_metric"]:
         add("W-CFG-001", "tie_breaker_metric equals primary_metric")
+    out += _task_metrics(cfg, root, task)
 
     # estimator registry
     registry = {r["name"]: r for r in _rows(root, REGISTRY)}
     has_weights = any(v["type"] == "sample_weight" for v in variables)
+    balanced = modeling.get("class_weight", "none") != "none"
+    if balanced and rules["class_weight"] != "allowed":
+        add("E-CFG-021", f"class_weight {modeling['class_weight']} does not fit a {task.name} task")
+        balanced = False
     uses = [(modeling["baseline"]["estimator"], "baseline", modeling["baseline"])]
     for c in candidates.values():
         if "estimator" in c:
@@ -205,8 +237,11 @@ def config_semantics(cfg: dict[str, Any], base: Path, root: Path) -> list[str]:
             continue
         if role not in entry["allowed_roles"].split("|"):
             add("E-CFG-018", f"{name} is not allowed as {role}")
-        if has_weights and entry["sample_weight"] != "true":
-            add("E-CFG-018", f"{name} does not support sample weights")
+        if task.name not in entry["tasks"].split("|"):
+            add("E-CFG-021", f"estimator {name} does not fit a {task.name} task")
+        if (has_weights or balanced) and entry["sample_weight"] != "true":
+            add("E-CFG-018", f"{name} does not support sample weights"
+                             + ("" if has_weights else ", which class_weight balanced needs"))
         if entry["seed_param"] and entry["seed_param"] in owner.get("params", {}):
             add("E-CFG-017", f"{name} sets {entry['seed_param']} in params")
 
@@ -243,6 +278,20 @@ def config_semantics(cfg: dict[str, Any], base: Path, root: Path) -> list[str]:
                if not d.get("exclude_from_training")]
     if not features and not derived:
         add("E-CFG-014", "no feature remains in X")
+    return out
+
+
+def _task_metrics(cfg: dict[str, Any], root: Path, task: Task) -> list[str]:
+    """Metrics of another task (E-CFG-021), and accuracy as the metric that decides (W-CFG-003)."""
+    tasks = {r["metric"]: r["tasks"].split("|") for r in _rows(root, METRICS)}
+    modeling = cfg["modeling"]
+    named = [(key, modeling[key]) for key in ("primary_metric", "tie_breaker_metric") if modeling.get(key)]
+    named += [("builtin_metrics", metric) for metric in cfg["evaluation"].get("builtin_metrics", [])]
+    out = [f"E-CFG-021: {key} {metric} does not fit a {task.name} task" for key, metric in named
+           if metric in tasks and task.name not in tasks[metric]]
+    if modeling["primary_metric"] == "accuracy" and not any(m.startswith("primary_metric") for m in out):
+        out.append("W-CFG-003: accuracy as primary_metric looks good on imbalanced classes even when no positive row is "
+                   "found; pr_auc is recommended")
     return out
 
 

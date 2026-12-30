@@ -94,6 +94,7 @@ CASES: list[tuple[str, str, str, Callable[[Cfg], Any]]] = [
     ("E-CFG-019", "ratio-arity", "ratio with a single input", lambda c: (_derived(c, "temp_squared").__setitem__("operation", "ratio"))),
     ("E-CFG-020", "input-defined-later", "a derived feature uses one defined later in the list", lambda c: _derived(c, "temp_squared").__setitem__("inputs", ["temp_bin"])),
     ("W-CFG-001", "tie-breaker-equals-primary", "tie_breaker_metric equals primary_metric", lambda c: c["modeling"].__setitem__("tie_breaker_metric", "rmse")),
+    ("E-CFG-021", "metric-of-another-task", "log_loss is not a regression metric", lambda c: c["modeling"].__setitem__("primary_metric", "log_loss")),
     ("E-LEAK-001", "near-target-without-opt-in", "near_target feature without allow_near_target_in_training", lambda c: _var(c, "near_event_pressure").__setitem__("allow_near_target_in_training", False)),
     ("E-LEAK-002", "derived-from-target", "a derived feature computed from the target", lambda c: _derived(c, "temp_squared").__setitem__("inputs", ["target_yield"])),
     ("E-PLG-001", "metrics-module-missing", "custom_metrics_module does not exist", lambda c: _with_metric(c, "plugins/does_not_exist.py")),

@@ -24,7 +24,7 @@ from joblib.numpy_pickle import NumpyUnpickler
 from ml_cycle.adapters.outbound.plugins import PREFIX, register_source
 from ml_cycle.shared.errors import PipelineError
 
-BUNDLE_SCHEMA_VERSION = "1.1"
+BUNDLE_SCHEMA_VERSION = "1.2"
 
 
 class _Inert:

@@ -14,6 +14,17 @@ from pytest_bdd import scenario
 FEATURES = Path(__file__).resolve().parents[2] / "specs/behavior/features"
 
 VALIDATE_SCENARIOS: dict[str, list[str]] = {
+    "binary-classification.feature": [
+        "Settings of another task are rejected",
+        "A class has no target transform",
+        "The positive class must be declared",
+        "Accuracy as primary metric raises a warning",
+        "An undeclared label stops the run instead of becoming missing",
+        "A third class is not a binary problem",
+        "Rows without a label are dropped and counted",
+        "Every partition and fold keeps the class shares",
+        "A class missing from Test or from training rows stops the run",
+    ],
     "config-validation.feature": [
         "Deprecated keys keep working with a warning",
         "The reference configuration passes validation",

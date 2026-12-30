@@ -1,6 +1,6 @@
 # Classification Metric Definitions
 
-Exact formulas for the classification metrics decided in ADR-010. **Not available yet:** contract 2.6 accepts only the regression metrics of `specs/ai/evals/metric-definitions.md`. The metric names below enter the configuration schema and `specs/behavior/matrices/metric-direction.csv` with the contract version that implements them. Implementations must reproduce the worked examples to 6 decimal places.
+Exact formulas for the classification metrics decided in ADR-010. The binary metrics are available from contract 2.7. The multi-class names enter the configuration schema and `specs/behavior/matrices/metric-direction.csv` with the contract version that implements them. Implementations must reproduce the worked examples to 6 decimal places.
 
 ## Notation
 * $K$ classes in the fixed class order of ADR-010. $y_i$ is the observed class and $\hat{y}_i$ the predicted class of row $i$.

@@ -126,7 +126,21 @@ def _coerce_numeric(name: str, series: pd.Series, decimal: str, notices: Notices
     return values
 
 
-def _coerce_boolean(name: str, series: pd.Series, notices: Notices) -> pd.Series:
+def _refuse_labels(name: str, bad: pd.Series) -> None:
+    """A target label the configuration does not know stops the run: as a missing value it would hide a class."""
+    labels = sorted({str(x) for x in bad})
+    shown = ", ".join(labels[:10]) + (", ..." if len(labels) > 10 else "")
+    raise PipelineError.of("E-ING-014", f"{len(bad)} rows of target {name} have undeclared labels: {shown}; correct the data "
+                           "or map them to missing with a sentinel", variable=name, count=len(bad))
+
+
+def _is_target(var: dict[str, Any]) -> bool:
+    return var.get("dependency") == "dependent"  # the input schema of a bundle has no dependency
+
+
+def _coerce_boolean(var: dict[str, Any], series: pd.Series, notices: Notices) -> pd.Series:
+    name = var["name"]
+
     def parse(x: Any) -> Any:
         if x is None or (isinstance(x, float) and np.isnan(x)):
             return pd.NA
@@ -137,6 +151,8 @@ def _coerce_boolean(name: str, series: pd.Series, notices: Notices) -> pd.Series
 
     parsed = series.map(parse)
     invalid = parsed.eq("__invalid__")
+    if invalid.any() and _is_target(var):
+        _refuse_labels(name, series[invalid])
     if invalid.any():
         notices.add("W-ING-003", f"{int(invalid.sum())} values of {name} are not booleans and were set to missing",
                     variable=name, count=int(invalid.sum()))
@@ -174,6 +190,8 @@ def _coerce_categorical(var: dict[str, Any], series: pd.Series, notices: Notices
         return text.astype("category")
     allowed = [str(c) for c in declared]
     outside = text.notna() & ~text.isin(allowed)
+    if outside.any() and _is_target(var):
+        _refuse_labels(var["name"], text[outside])
     if outside.any():
         notices.add("W-ING-006", f"{int(outside.sum())} values of {var['name']} are outside the declared categories "
                                  f"and were set to missing", variable=var["name"], count=int(outside.sum()))
@@ -189,7 +207,7 @@ def _coerce(frame: pd.DataFrame, cfg: dict[str, Any], notices: Notices) -> pd.Da
         if kind in ("numerical", "sample_weight"):
             out[name] = _coerce_numeric(name, series, decimal, notices)
         elif kind == "boolean":
-            out[name] = _coerce_boolean(name, series, notices)
+            out[name] = _coerce_boolean(var, series, notices)
         elif kind == "datetime":
             out[name] = _coerce_datetime(name, series, var.get("datetime_format") or ing.get("datetime_format"),
                                          ing.get("timezone", "UTC"), notices)

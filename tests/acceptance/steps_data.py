@@ -22,7 +22,7 @@ from harness import (
     s,
 )
 from pytest_bdd import step
-from synthetic import make_synthetic_regression
+from synthetic import make_synthetic_classification, make_synthetic_regression
 
 from ml_cycle.adapters.outbound import run_store
 
@@ -33,6 +33,19 @@ from ml_cycle.adapters.outbound import run_store
 @step(cat("the synthetic regression dataset"))
 def _dataset(project: Project, n: str = "1000", g: str = "50", col: str = '"entity_group_id"') -> None:
     project.frame = make_synthetic_regression(int(n), int(g))
+
+
+@step(cat("the synthetic binary dataset"))
+def _binary_dataset(project: Project) -> None:
+    project.frame = make_synthetic_classification().drop(columns=["quality_grade"])
+
+
+@step(cat("only {n:int} row has the {col:string} label {label:string}"))
+def _rare_label(project: Project, n: str, col: str, label: str) -> None:
+    frame = project.data()
+    other = next(x for x in sorted(frame[s(col)].unique()) if x != s(label))
+    frame[s(col)] = other
+    frame.loc[project.pick_rows(s(col), int(n)), s(col)] = s(label)
 
 
 @step(cat("the synthetic regression dataset saved as {fmt:string}"))

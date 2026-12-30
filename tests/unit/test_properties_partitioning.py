@@ -7,6 +7,7 @@ the compatibility table allows must keep these guarantees, whatever the data:
 * a group never appears in two partitions, nor in two CV folds (group split, group k-fold);
 * with a temporal split, every Train/Validation row is strictly earlier than every Test row, and
   time-series folds never validate on rows older than the rows before them;
+* a binary target has both classes in Test and in the training rows of every fold, or the run is refused;
 * target bins hold enough rows, and stratification is given up only when two such bins are impossible.
 """
 
@@ -22,15 +23,26 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from ml_cycle.core.domain.partitioning import CV_FOLD, partition
-from ml_cycle.core.domain.task import target_bins
+from ml_cycle.core.domain.partitioning import CV_FOLD, fold_training_rows, partition
+from ml_cycle.core.domain.task import REGRESSION, target_bins, task_for, task_rules
 from ml_cycle.shared.config.loader import GENERATED
-from ml_cycle.shared.errors import Notices
+from ml_cycle.shared.errors import Notices, PipelineError
 
 COMPATIBILITY = GENERATED / "specs/behavior/matrices/split-cv-compatibility.csv"
-ALLOWED = [(r["split_strategy"], r["cv_method"])
-           for r in csv.DictReader(io.StringIO(COMPATIBILITY.read_text(encoding="utf-8")))
-           if r["verdict"] == "allowed"]
+TABLE = [(r["split_strategy"], r["cv_method"])
+         for r in csv.DictReader(io.StringIO(COMPATIBILITY.read_text(encoding="utf-8")))
+         if r["verdict"] == "allowed"]
+BINARY = {"project": {"task_type": "binary"},
+          "variables": [{"name": "label", "type": "categorical", "dependency": "dependent", "positive_class": "yes"}]}
+
+
+def _allowed(task: Any) -> list[tuple[str, str]]:
+    rules = task_rules(GENERATED, task)
+    return [(split, cv) for split, cv in TABLE
+            if split in rules["split_strategies"].split("|") and cv in rules["cv_methods"].split("|")]
+
+
+ALLOWED, ALLOWED_BINARY = _allowed(REGRESSION), _allowed(task_for(BINARY))
 STRATEGIES = ("random", "stratified_binned", "group", "temporal")
 PROFILE = settings(max_examples=40, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 
@@ -155,3 +167,27 @@ def test_a_stratified_split_works_with_a_very_small_or_large_test_size(frame: pd
 def test_the_compatibility_table_allows_each_strategy_at_least_once() -> None:
     """Guards the parametrisation above: an empty or renamed table would silently test nothing."""
     assert {split for split, _ in ALLOWED} == set(STRATEGIES)
+    assert {split for split, _ in ALLOWED_BINARY} == {"random", "stratified", "group", "temporal"}
+    assert {split for split, _ in TABLE} == {split for split, _ in ALLOWED + ALLOWED_BINARY}
+
+
+@pytest.mark.parametrize(("split", "cv_method"), ALLOWED_BINARY)
+@PROFILE
+@given(frame=datasets(), share=st.sampled_from([0.03, 0.1, 0.4]), seed=st.integers(0, 10_000))
+def test_a_binary_partitioning_has_both_classes_everywhere_or_is_refused(split: str, cv_method: str, frame: pd.DataFrame,
+                                                                         share: float, seed: int) -> None:
+    positive = np.random.default_rng(seed).permutation(len(frame)) < max(1, round(share * len(frame)))
+    frame = frame.assign(label=np.where(positive, "yes", "no"))
+    cfg = _cfg(split, cv_method, seed, 0.2, 0.2)
+    cfg = {**cfg, "project": {**cfg["project"], **BINARY["project"]}, "variables": BINARY["variables"]}
+    try:
+        parts = partition(frame, cfg, Notices())
+    except PipelineError as error:
+        assert error.code == "E-PRT-002"
+        assert split != "stratified" or positive.sum() < 10, "a stratified split of enough rows never loses a class"
+        return
+    _check_disjoint_cover(parts, frame)
+    assert set(parts.test["label"]) == {"yes", "no"}
+    folds = parts.train[CV_FOLD]
+    for k in range(5):
+        assert set(parts.train.loc[fold_training_rows(folds, k, cv_method), "label"]) == {"yes", "no"}

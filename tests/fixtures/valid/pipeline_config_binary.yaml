@@ -1,0 +1,85 @@
+# Reference configuration of a binary task (spec §3.1, ADR-010), for the data of make_synthetic_classification
+# without its quality_grade column. Small models and no tuning, so scenarios stay fast.
+
+project:
+  config_version: "2.7"
+  name: "agnostic_binary_cycle"
+  description: "Predict which items fail inspection"
+  random_state: 42
+  execution_mode: "validate"
+  task_type: "binary" # regression (default) | binary
+
+paths:
+  input_data: "data/raw/dataset.csv"
+  output_root: "artifacts/"
+  reports_dir: "artifacts/reports/"
+  models_dir: "artifacts/models/"
+  figures_dir: "artifacts/figures/"
+  temp_parquet_dir: "artifacts/temp/"
+  manifests_dir: "artifacts/manifests/"
+  logs_dir: "logs/"
+
+ingestion:
+  file_format: "csv"
+  missing_sentinels: ["", "NA", -999, 9999]
+
+variables:
+  - {name: "record_id", type: "id", dependency: "metadata", acquisition_time: "long_before_target"}
+  - name: "event_timestamp"
+    type: "datetime"
+    dependency: "independent"
+    acquisition_time: "long_before_target"
+    extract_features: ["month", "hour_sin", "hour_cos"]
+  - {name: "entity_group_id", type: "group", dependency: "metadata", acquisition_time: "long_before_target"}
+  - {name: "sensor_temp_c", type: "numerical", dependency: "independent", acquisition_time: "long_before_target", scaler: "robust"}
+  - name: "near_event_pressure"
+    type: "numerical"
+    dependency: "independent"
+    acquisition_time: "near_target"
+    allow_near_target_in_training: true
+    scaler: "standard"
+  - name: "service_tier"
+    type: "ordinal"
+    dependency: "independent"
+    acquisition_time: "long_before_target"
+    categories: ["basic", "standard", "premium", "enterprise"]
+  - {name: "region_code", type: "categorical", dependency: "independent", acquisition_time: "long_before_target", encoding: "target"}
+  - {name: "post_inspection_notes", type: "string", dependency: "metadata", acquisition_time: "after_target"}
+  - name: "inspection_result"
+    type: "categorical"
+    dependency: "dependent"
+    acquisition_time: "after_target"
+    categories: ["pass", "fail"] # Class order; any other label is E-ING-014
+    positive_class: "fail" # The class the model looks for
+
+partitioning:
+  test_size: 0.20
+  validation_size: 0
+  split_strategy: "stratified" # random | stratified | group | temporal
+  temporal_column: "event_timestamp"
+  group_column: "entity_group_id"
+  cv_strategy:
+    enabled: true
+    method: "stratified_kfold" # kfold | stratified_kfold | group_kfold | time_series_split
+    n_splits: 5
+
+modeling:
+  primary_metric: "pr_auc" # Does not depend on a threshold; recommended for binary tasks
+  tie_breaker_metric: "log_loss"
+  min_baseline_lift_pct: 1.0
+  class_weight: "none" # none | balanced
+  baseline:
+    name: "baseline_logistic"
+    estimator: "LogisticRegression"
+    params: {max_iter: 1000}
+  candidates:
+    - {name: "forest", type: "single", estimator: "RandomForestClassifier", params: {n_estimators: 60, max_depth: 8}}
+    - {name: "lightgbm_clf", type: "single", estimator: "LGBMClassifier", params: {n_estimators: 60, learning_rate: 0.05}}
+    - {name: "vote", type: "voting", base_estimators: ["forest", "lightgbm_clf"]}
+    - name: "stack"
+      type: "stacking"
+      base_estimators: ["forest", "lightgbm_clf"]
+      meta_estimator: {estimator: "LogisticRegression"}
+
+evaluation:
+  builtin_metrics: ["pr_auc", "roc_auc", "log_loss", "brier", "accuracy", "balanced_accuracy", "precision", "recall", "f1", "mcc"]

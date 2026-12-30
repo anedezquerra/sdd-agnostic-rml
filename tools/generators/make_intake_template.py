@@ -57,6 +57,7 @@ DESCRIPTIONS: dict[str, str] = {
     "project.config_version": "Configuration contract version this file targets (major.minor). Use the version printed on the Instructions sheet.",
     "project.name": "Short project name; it becomes part of artifact file names.",
     "project.description": "Free-text description of the project, shown in the reports.",
+    "project.task_type": "Kind of prediction: regression (a number) or binary (one of two classes). Never guessed from the data.",
     "project.random_state": "Seed for every random step (splits, CV folds, estimators, tuning, bootstrap). Keep it fixed for reproducible runs.",
     "project.execution_mode": "Stage(s) to run when the CLI is called without --stage. 'all' runs validate, eda, train and evaluate.",
     # paths
@@ -91,7 +92,7 @@ DESCRIPTIONS: dict[str, str] = {
     "variables[].name": "Column name exactly as in the file (case-sensitive).",
     "variables[].description": "Business meaning of the column.",
     "variables[].type": "Semantic type. Decides which options apply (variable-option-compatibility.csv). id = primary key, group = grouping key for group splits, sample_weight = row weight.",
-    "variables[].dependency": "dependent = the target (exactly one, numerical). independent = candidate feature. metadata = kept for reference, never a feature.",
+    "variables[].dependency": "dependent = the target (exactly one; numerical for regression, categorical or boolean for a binary task). independent = candidate feature. metadata = kept for reference, never a feature.",
     "variables[].acquisition_time": "When the value becomes known relative to the target: long_before_target (safe), near_target (leakage risk, needs opt-in), after_target (never a feature).",
     "variables[].allow_near_target_in_training": "Explicit opt-in to use a near_target feature in training (W-LEAK-001). Without it, a near_target independent variable is E-LEAK-001.",
     "variables[].exclude_from_training": "true removes this feature from the model inputs (FR-ING-02). Usually set later through HITL overrides.",
@@ -108,6 +109,7 @@ DESCRIPTIONS: dict[str, str] = {
     "variables[].max_onehot_categories": "Upper bound on distinct Train+Val categories for onehot encoding; above it is E-ING-012.",
     "variables[].datetime_format": "strptime format for this column; overrides ingestion.datetime_format.",
     "variables[].target_transform": "Transform of the target during training; predictions and metrics stay on the original scale. box-cox needs a strictly positive target.",
+    "variables[].positive_class": "The class the model looks for (for example 'fail'), one of the two categories of a categorical target.",
     # feature engineering
     "feature_engineering": "Project-specific derived features computed inside the model pipeline (ADR-009). Fill the Derived_Features sheet.",
     "feature_engineering.plugins_module": "Python file with plugin transformer classes (feature-plugin.md).",
@@ -193,7 +195,7 @@ DESCRIPTIONS: dict[str, str] = {
     "partitioning": "Train/Validation/Test split and cross-validation, created at the end of validate (FR-MOD-01).",
     "partitioning.test_size": "Fraction of rows (or groups, for group splits) held out as the isolated Test set.",
     "partitioning.validation_size": "Fraction of Train+Val used for validation when CV is disabled; ignored with W-PRT-002 when CV is enabled.",
-    "partitioning.split_strategy": "random, stratified_binned (on target quantiles), group (no group in two partitions) or temporal (latest rows become Test).",
+    "partitioning.split_strategy": "random, stratified_binned (on target quantiles, regression), stratified (on the class, binary), group (no group in two partitions) or temporal (latest rows become Test).",
     "partitioning.stratify_bins": "Number of target quantile bins for stratified_binned.",
     "partitioning.temporal_column": "datetime variable that orders the rows for a temporal split.",
     "partitioning.group_column": "group variable for a group split or group_kfold.",
@@ -203,6 +205,7 @@ DESCRIPTIONS: dict[str, str] = {
     "partitioning.cv_strategy.n_splits": "Number of folds.",
     # modeling
     "modeling": "Baseline, candidates and the champion promotion rule (FR-MOD-03/05).",
+    "modeling.class_weight": "balanced gives both classes the same total weight in training; it shifts the predicted probabilities.",
     "modeling.primary_metric": "Metric that ranks the models: a builtin metric or custom:<name> of a declared custom metric.",
     "modeling.tie_breaker_metric": "Metric that breaks ties on the primary metric.",
     "modeling.min_baseline_lift_pct": "Minimum improvement (%) of the best candidate over the baseline for it to be promoted.",
@@ -242,7 +245,7 @@ DESCRIPTIONS: dict[str, str] = {
     "hyperparameter_tuning.search_spaces.<candidate>.<param>.choices": "Values to try (categorical, comma-separated).",
     # evaluation
     "evaluation": "Metrics and diagnostics of the evaluate stage (spec §7).",
-    "evaluation.builtin_metrics": "Metrics to report (comma-separated, at least one). Definitions: specs/ai/evals/metric-definitions.md.",
+    "evaluation.builtin_metrics": "Metrics to report (comma-separated, at least one). Definitions: specs/ai/evals/metric-definitions.md (regression) and classification-metric-definitions.md (binary).",
     "evaluation.custom_metrics": "Project metrics implemented in paths.custom_metrics_module. Fill the Custom_Metrics sheet.",
     "evaluation.custom_metrics[].name": "Metric name; refer to it as custom:<name>.",
     "evaluation.custom_metrics[].function": "Function name in the module, called as f(y_true, y_pred, **kwargs).",
@@ -274,7 +277,8 @@ CONDITIONS: dict[str, str] = {
     "variables[].categories": "Required when type = ordinal; optional for categorical; not allowed otherwise.",
     "variables[].fill_value": "Required when imputation = constant.",
     "variables[].extract_features": "Only for type = datetime.",
-    "variables[].target_transform": "Only on the dependent variable.",
+    "variables[].target_transform": "Only on the dependent variable of a regression.",
+    "variables[].positive_class": "Required for a categorical target of a binary task; not allowed otherwise.",
     "variables[].allow_near_target_in_training": "Needed when an independent variable is near_target.",
     "variables[].min_value": "Numerical variables only.",
     "variables[].max_value": "Numerical variables only.",
@@ -294,6 +298,7 @@ CONDITIONS: dict[str, str] = {
     "partitioning.stratify_bins": "Used when split_strategy = stratified_binned or method = stratified_binned_kfold.",
     "partitioning.temporal_column": "Required when split_strategy = temporal.",
     "partitioning.group_column": "Required when split_strategy = group (and for group_kfold).",
+    "modeling.class_weight": "Binary tasks only.",
     "modeling.candidates[].estimator": "Required when type = single.",
     "modeling.candidates[].params": "type = single only.",
     "modeling.candidates[].base_estimators": "Required when type = voting or stacking.",
@@ -359,7 +364,7 @@ PROFILE: list[tuple[str, str, str, str, str]] = [
     ("File", "Time zone of the timestamps", "IANA name, e.g. UTC, Europe/Madrid.", "ingestion.timezone", ""),
     ("Business context", "Problem statement", "What decision will the predictions support?", "project.description", ""),
     ("Business context", "One row represents...", "Unit of observation (a transaction, a customer-month, a sensor reading...).", "", ""),
-    ("Business context", "Target column", "The numeric value to predict.", "variables[].name (dependency = dependent)", ""),
+    ("Business context", "Target column", "The value to predict: a number, or one of two classes.", "variables[].name (dependency = dependent)", ""),
     ("Business context", "Target unit and valid range", "e.g. EUR, 0 to 1,000,000.", "variables[].min_value / max_value", ""),
     ("Business context", "When is the target measured?", "Relative to the moment a prediction would be made.", "variables[].acquisition_time", ""),
     ("Business context", "Prediction moment / horizon", "What is known at prediction time? Anything learned later is leakage.", "variables[].acquisition_time", ""),
@@ -979,10 +984,10 @@ def write_column_dictionary(wb: Workbook, keys: list[Key], lists: Lists, vals: V
     add_row_checks(ws, n, header, [
         # E-LEAK-001: near_target feature without opt-in
         ('AND({dependency}="independent",{acquisition_time}="near_target",{allow_near_target_in_training}<>"true")', REQUIRED),
-        # schema: ordinal needs categories; constant imputation needs fill_value; target is numerical
+        # schema: ordinal needs categories; constant imputation needs fill_value; a target is a number or a class
         ('AND({type}="ordinal",LEN({categories})=0)', REQUIRED),
         ('AND({imputation}="constant",LEN({fill_value})=0)', REQUIRED),
-        ('AND({dependency}="dependent",LEN({type})>0,{type}<>"numerical")', REQUIRED),
+        ('AND({dependency}="dependent",LEN({type})>0,NOT(OR({type}="numerical",{type}="categorical",{type}="boolean")))', REQUIRED),
         # a name without the three mandatory keys
         ('AND(LEN({name})>0,OR(LEN({type})=0,LEN({dependency})=0,LEN({acquisition_time})=0))', WARN),
     ])

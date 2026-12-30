@@ -1,20 +1,31 @@
-name,library,import_path,min_version,allowed_roles,tree_based,native_missing,sample_weight,seed_param,deterministic_settings,notes
-LinearRegression,scikit-learn,sklearn.linear_model.LinearRegression,1.4,baseline|candidate|meta,false,false,true,,,
-Ridge,scikit-learn,sklearn.linear_model.Ridge,1.4,baseline|candidate|meta,false,false,true,random_state,,seed only used by stochastic solvers
-RidgeCV,scikit-learn,sklearn.linear_model.RidgeCV,1.4,baseline|candidate|meta,false,false,true,,,
-Lasso,scikit-learn,sklearn.linear_model.Lasso,1.4,baseline|candidate|meta,false,false,true,random_state,,
-LassoCV,scikit-learn,sklearn.linear_model.LassoCV,1.4,candidate|meta,false,false,true,random_state,,
-ElasticNet,scikit-learn,sklearn.linear_model.ElasticNet,1.4,baseline|candidate|meta,false,false,true,random_state,,
-ElasticNetCV,scikit-learn,sklearn.linear_model.ElasticNetCV,1.4,candidate|meta,false,false,true,random_state,,
-HuberRegressor,scikit-learn,sklearn.linear_model.HuberRegressor,1.4,baseline|candidate|meta,false,false,true,,,robust to target outliers
-KNeighborsRegressor,scikit-learn,sklearn.neighbors.KNeighborsRegressor,1.4,candidate,false,false,false,,,needs scaled features; cannot be used when a sample_weight variable is declared (E-CFG-018)
-SVR,scikit-learn,sklearn.svm.SVR,1.4,candidate,false,false,true,,,quadratic memory; not recommended above 50000 rows
-DecisionTreeRegressor,scikit-learn,sklearn.tree.DecisionTreeRegressor,1.4,candidate,true,true,true,random_state,,
-RandomForestRegressor,scikit-learn,sklearn.ensemble.RandomForestRegressor,1.4,candidate|meta,true,true,true,random_state,,deterministic for any n_jobs once random_state is set
-ExtraTreesRegressor,scikit-learn,sklearn.ensemble.ExtraTreesRegressor,1.4,candidate|meta,true,false,true,random_state,,
-GradientBoostingRegressor,scikit-learn,sklearn.ensemble.GradientBoostingRegressor,1.4,candidate,true,false,true,random_state,,
-HistGradientBoostingRegressor,scikit-learn,sklearn.ensemble.HistGradientBoostingRegressor,1.4,candidate,true,true,true,random_state,,early_stopping uses an internal split seeded by random_state
-LGBMRegressor,lightgbm,lightgbm.LGBMRegressor,4.3,candidate,true,true,true,random_state,deterministic=True; force_row_wise=True; verbose=-1,
-XGBRegressor,xgboost,xgboost.XGBRegressor,2.0,candidate,true,true,true,random_state,tree_method=hist; device=cpu,GPU training is not deterministic and is not supported
-CatBoostRegressor,catboost,catboost.CatBoostRegressor,1.2,candidate,true,true,true,random_seed,task_type=CPU; thread_count=1; verbose=0; allow_writing_files=False,"CPU only (GPU training is not deterministic); one thread gives the same model on every machine, raise thread_count in params for speed; allow_writing_files=False keeps catboost_info/ out of the working directory"
-NGBRegressor,ngboost,ml_cycle.adapters.outbound.ngboost_regressor.NGBRegressor,0.6.1,candidate,true,true,true,random_state,verbose=False,"engine adapter that tags ngboost.NGBRegressor as a scikit-learn regressor (required by stacking and voting); the engine uses point predictions (predict = mean of the predictive distribution), never pred_dist; random_state also seeds base learners that have none"
+name,library,import_path,min_version,allowed_roles,tree_based,native_missing,sample_weight,seed_param,deterministic_settings,tasks,notes
+LinearRegression,scikit-learn,sklearn.linear_model.LinearRegression,1.4,baseline|candidate|meta,false,false,true,,,regression,
+Ridge,scikit-learn,sklearn.linear_model.Ridge,1.4,baseline|candidate|meta,false,false,true,random_state,,regression,seed only used by stochastic solvers
+RidgeCV,scikit-learn,sklearn.linear_model.RidgeCV,1.4,baseline|candidate|meta,false,false,true,,,regression,
+Lasso,scikit-learn,sklearn.linear_model.Lasso,1.4,baseline|candidate|meta,false,false,true,random_state,,regression,
+LassoCV,scikit-learn,sklearn.linear_model.LassoCV,1.4,candidate|meta,false,false,true,random_state,,regression,
+ElasticNet,scikit-learn,sklearn.linear_model.ElasticNet,1.4,baseline|candidate|meta,false,false,true,random_state,,regression,
+ElasticNetCV,scikit-learn,sklearn.linear_model.ElasticNetCV,1.4,candidate|meta,false,false,true,random_state,,regression,
+HuberRegressor,scikit-learn,sklearn.linear_model.HuberRegressor,1.4,baseline|candidate|meta,false,false,true,,,regression,robust to target outliers
+KNeighborsRegressor,scikit-learn,sklearn.neighbors.KNeighborsRegressor,1.4,candidate,false,false,false,,,regression,needs scaled features; cannot be used when a sample_weight variable is declared (E-CFG-018)
+SVR,scikit-learn,sklearn.svm.SVR,1.4,candidate,false,false,true,,,regression,quadratic memory; not recommended above 50000 rows
+DecisionTreeRegressor,scikit-learn,sklearn.tree.DecisionTreeRegressor,1.4,candidate,true,true,true,random_state,,regression,
+RandomForestRegressor,scikit-learn,sklearn.ensemble.RandomForestRegressor,1.4,candidate|meta,true,true,true,random_state,,regression,deterministic for any n_jobs once random_state is set
+ExtraTreesRegressor,scikit-learn,sklearn.ensemble.ExtraTreesRegressor,1.4,candidate|meta,true,false,true,random_state,,regression,
+GradientBoostingRegressor,scikit-learn,sklearn.ensemble.GradientBoostingRegressor,1.4,candidate,true,false,true,random_state,,regression,
+HistGradientBoostingRegressor,scikit-learn,sklearn.ensemble.HistGradientBoostingRegressor,1.4,candidate,true,true,true,random_state,,regression,early_stopping uses an internal split seeded by random_state
+LGBMRegressor,lightgbm,lightgbm.LGBMRegressor,4.3,candidate,true,true,true,random_state,deterministic=True; force_row_wise=True; verbose=-1,regression,
+XGBRegressor,xgboost,xgboost.XGBRegressor,2.0,candidate,true,true,true,random_state,tree_method=hist; device=cpu,regression,GPU training is not deterministic and is not supported
+CatBoostRegressor,catboost,catboost.CatBoostRegressor,1.2,candidate,true,true,true,random_seed,task_type=CPU; thread_count=1; verbose=0; allow_writing_files=False,regression,"CPU only (GPU training is not deterministic); one thread gives the same model on every machine, raise thread_count in params for speed; allow_writing_files=False keeps catboost_info/ out of the working directory"
+NGBRegressor,ngboost,ml_cycle.adapters.outbound.ngboost_regressor.NGBRegressor,0.6.1,candidate,true,true,true,random_state,verbose=False,regression,"engine adapter that tags ngboost.NGBRegressor as a scikit-learn regressor (required by stacking and voting); the engine uses point predictions (predict = mean of the predictive distribution), never pred_dist; random_state also seeds base learners that have none"
+LogisticRegression,scikit-learn,sklearn.linear_model.LogisticRegression,1.4,baseline|candidate|meta,false,false,true,random_state,,binary,needs scaled features to converge
+GaussianNB,scikit-learn,sklearn.naive_bayes.GaussianNB,1.4,baseline|candidate,false,false,true,,,binary,
+KNeighborsClassifier,scikit-learn,sklearn.neighbors.KNeighborsClassifier,1.4,candidate,false,false,false,,,binary,needs scaled features; cannot be used with a sample_weight variable or class_weight balanced (E-CFG-018)
+DecisionTreeClassifier,scikit-learn,sklearn.tree.DecisionTreeClassifier,1.4,candidate,true,true,true,random_state,,binary,
+RandomForestClassifier,scikit-learn,sklearn.ensemble.RandomForestClassifier,1.4,candidate|meta,true,true,true,random_state,,binary,deterministic for any n_jobs once random_state is set
+ExtraTreesClassifier,scikit-learn,sklearn.ensemble.ExtraTreesClassifier,1.4,candidate|meta,true,false,true,random_state,,binary,
+GradientBoostingClassifier,scikit-learn,sklearn.ensemble.GradientBoostingClassifier,1.4,candidate,true,false,true,random_state,,binary,
+HistGradientBoostingClassifier,scikit-learn,sklearn.ensemble.HistGradientBoostingClassifier,1.4,candidate,true,true,true,random_state,,binary,early_stopping uses an internal split seeded by random_state
+LGBMClassifier,lightgbm,lightgbm.LGBMClassifier,4.3,candidate,true,true,true,random_state,deterministic=True; force_row_wise=True; verbose=-1,binary,
+XGBClassifier,xgboost,xgboost.XGBClassifier,2.0,candidate,true,true,true,random_state,tree_method=hist; device=cpu,binary,GPU training is not deterministic and is not supported
+CatBoostClassifier,catboost,catboost.CatBoostClassifier,1.2,candidate,true,true,true,random_seed,task_type=CPU; thread_count=1; verbose=0; allow_writing_files=False,binary,"CPU only (GPU training is not deterministic); one thread gives the same model on every machine, raise thread_count in params for speed; allow_writing_files=False keeps catboost_info/ out of the working directory"

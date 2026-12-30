@@ -165,7 +165,7 @@ def _no_directory(project: Project, name: str) -> None:
 
 @step(cat("the configuration uses a key that the current contract marks as deprecated"))
 def _deprecated_key(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Register a test-only alias (contract 2.6 deprecates no key) and write the configuration with it."""
+    """Register a test-only alias (contract 2.7 deprecates no key) and write the configuration with it."""
     old, new = "ingestion.format", "ingestion.file_format"
     monkeypatch.setitem(config_loader.DEPRECATED_KEYS, old, (new, "3.0"))
     project.cfg["ingestion"]["format"] = project.cfg["ingestion"].pop("file_format")

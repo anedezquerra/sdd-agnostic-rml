@@ -11,7 +11,7 @@ Estimators exist only through `specs/behavior/matrices/estimator-registry.csv`; 
 In a scratch venv, install it and confirm: it installs on Python 3.11–3.13 on Windows and Linux; it has a scikit-learn style `fit`/`predict`/`get_params`; it is deterministic on CPU with a fixed seed (find the seed parameter and any thread, GPU or file-writing options that break determinism); it accepts `sample_weight` and missing values or not. A library that cannot be made deterministic does not go in (NFR-REPRO).
 
 ## 2. Add the registry row
-Append to `specs/behavior/matrices/estimator-registry.csv` (header: `name,library,import_path,min_version,allowed_roles,tree_based,native_missing,sample_weight,seed_param,deterministic_settings,notes`):
+Append to `specs/behavior/matrices/estimator-registry.csv` (header: `name,library,import_path,min_version,allowed_roles,tree_based,native_missing,sample_weight,seed_param,deterministic_settings,tasks,notes`):
 - `name`: the class name users write in `modeling.candidates[].estimator`.
 - `library`: the pip distribution name. It feeds the run manifest's tracked packages and the predict stage's library-version check (`W-PRD-006`) automatically.
 - `import_path`: `module.Class`; point it at an adapter in `ml_cycle.adapters.outbound` when one is needed (step 4).
@@ -20,6 +20,7 @@ Append to `specs/behavior/matrices/estimator-registry.csv` (header: `name,librar
 - `tree_based`, `native_missing`, `sample_weight`: `true`/`false`, as the library behaves.
 - `seed_param`: the constructor argument that receives `project.random_state` (users may not set it: `E-CFG-017`). Empty if the estimator has no randomness.
 - `deterministic_settings`: parameters the engine always forces, `key=value; key=value` (for example `thread_count=1; verbose=0; allow_writing_files=False`).
+- `tasks`: `regression` or `binary` (the task type it can be used for; `E-CFG-021` otherwise). A classifier must provide `predict_proba`.
 - `notes`: why the settings are needed. Quote fields that contain commas.
 
 ## 3. Dependency, contract and docs
